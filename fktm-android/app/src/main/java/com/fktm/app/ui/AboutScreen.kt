@@ -151,7 +151,7 @@ private fun AboutCard(version: String) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "作者：牧冷 · 一点即开，不依赖天猫校园",
+                "牧冷 · 一点即开，不依赖天猫校园",
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
