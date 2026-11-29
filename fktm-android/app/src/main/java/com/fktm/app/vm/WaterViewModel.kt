@@ -62,7 +62,9 @@ class WaterViewModel : ViewModel() {
     private var api: WaterApi? = null
     private val quickUseFlow = WaterQuickUse()
     /** 进页面时读一次登录态（加密存储里没有就标记 needsLogin）。 */
-    fun prepare(context: Context) {
+    fun prepare(context: Context) = prepare(context, probeSession = true)
+
+    private fun prepare(context: Context, probeSession: Boolean) {
         if (state.busy) return
         reloadDevices(context)
         val jar = runCatching { WaterSession.ensure(context.applicationContext) }.getOrNull()
@@ -88,7 +90,7 @@ class WaterViewModel : ViewModel() {
         )
         Log.d(TAG, "water: session ready, cookies=${jar.size}")
         WaterDiag.log(context.applicationContext, "prepare", WaterDiag.cookieSummary(jar))
-        probeCampusUser(context)
+        if (probeSession) probeCampusUser(context)
     }
 
     /**
@@ -343,6 +345,14 @@ class WaterViewModel : ViewModel() {
                 state = state.copy(busy = false)
             }
         }
+    }
+
+    /** 桌面入口可能冷启动，先载入本机会话。真正的解锁仍由 quickUse 完成。 */
+    internal fun quickUseFromWidget(context: Context, resNo: String) {
+        if (state.busy) return
+        val appContext = context.applicationContext
+        prepare(appContext, probeSession = false)
+        quickUse(appContext, resNo)
     }
 
     /** 一次明确点击，校验该设备并解锁。所有设备操作在请求期间保持锁定。 */
