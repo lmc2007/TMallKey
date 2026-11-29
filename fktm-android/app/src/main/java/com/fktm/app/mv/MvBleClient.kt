@@ -12,6 +12,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -38,6 +40,7 @@ object MvBleClient {
     private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     private val handler = Handler(Looper.getMainLooper())
+    private val connectionMutex = Mutex()
 
     @Volatile
     private var gatt: BluetoothGatt? = null
@@ -64,8 +67,8 @@ object MvBleClient {
      * 预连接/复用：连接 → 发现服务 → 订阅通知。已连上同一把锁则立即返回。
      * 超时抛异常（调用方决定要不要提示）；内部保证失败后连接不悬挂。
      */
-    suspend fun ensureConnected(context: Context, mac: String, timeoutMs: Long = 10_000L) {
-        if (isConnectedTo(mac)) return
+    suspend fun ensureConnected(context: Context, mac: String, timeoutMs: Long = 10_000L): Unit = connectionMutex.withLock {
+        if (isConnectedTo(mac)) return@withLock
         close()
         withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<Unit> { cont ->

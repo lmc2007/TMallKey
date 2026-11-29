@@ -111,7 +111,10 @@ class WidgetConfigActivity : ComponentActivity() {
         }
         if (hasWater) {
             waters = WaterDevices.list(this).map { device ->
-                Option(device.resNo, WidgetCards.waterLabel(device), device.resNo)
+                val detail = listOf(device.location, device.resNo)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                Option(device.resNo, device.name, detail)
             }
         }
     }

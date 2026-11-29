@@ -9,12 +9,17 @@ import com.fktm.app.update.ApkInstaller
 import com.fktm.app.update.AppUpdateRepository
 import com.fktm.app.update.UpdateSettings
 import com.fktm.app.widget.WidgetCards
+import kotlinx.coroutines.sync.Mutex
 
 class FktmApp : Application() {
 
     val credentialStore: CredentialStore by lazy {
         CredentialStore(this) { WidgetCards.requestRefresh(this) }
     }
+
+    // The Activity and widget service have separate ViewModels but share the same devices.
+    internal val doorAction = Mutex()
+    internal val waterAction = Mutex()
 
     internal val telemetrySettings by lazy { TelemetrySettings(this) }
 
