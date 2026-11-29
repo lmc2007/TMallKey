@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.fktm.app.widget.WidgetConfigActivity"
+    android:initialLayout="@layout/widget_door"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:previewImage="@drawable/ic_widget_door"
+    android:previewLayout="@layout/widget_door"
+    android:resizeMode="none"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

@@ -43,6 +43,8 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
 
     var state by mutableStateOf<UnlockState>(UnlockState.Idle)
         private set
+    var operationAddress by mutableStateOf<String?>(null)
+        private set
     var locks by mutableStateOf<List<LockCredential>>(emptyList())
         private set
     var logText by mutableStateOf("")
@@ -326,6 +328,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
     /** 开锁主流程：后台线程跑 GATT，不阻塞 UI。 */
     internal fun unlock(cred: LockCredential, source: DoorSource = DoorSource.LIST) {
         if (state == UnlockState.Working) return
+        operationAddress = cred.address
         if (cred.isMv) {
             mvUnlock(cred, source)
             return
@@ -370,6 +373,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
 
     fun readBattery(cred: LockCredential) {
         if (state == UnlockState.Working) return
+        operationAddress = cred.address
         state = UnlockState.Working
         logText = ""
         batteryText = null

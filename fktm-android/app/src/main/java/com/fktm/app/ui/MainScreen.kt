@@ -133,10 +133,12 @@ fun MainScreen(
             EmptyState(onImport = { showImport = true }, onOpenAbout = onOpenAbout)
         } else {
             locks.forEach { cred ->
+                val isTarget = cred.address.equals(vm.operationAddress, ignoreCase = true)
                 LockCard(
                     cred = cred,
-                    state = vm.state,
-                    batteryText = vm.batteryText,
+                    state = if (isTarget) vm.state else UnlockState.Idle,
+                    batteryText = vm.batteryText.takeIf { isTarget },
+                    canOperate = vm.state != UnlockState.Working,
                     onUnlock = {
                         onRequestPermissions()
                         vm.unlock(cred)
@@ -271,6 +273,7 @@ private fun LockCard(
     cred: LockCredential,
     state: UnlockState,
     batteryText: String?,
+    canOperate: Boolean,
     onUnlock: () -> Unit,
     onBattery: () -> Unit,
     onRemove: () -> Unit,
@@ -296,7 +299,7 @@ private fun LockCard(
 
             Button(
                 onClick = onUnlock,
-                enabled = !working,
+                enabled = canOperate,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
@@ -332,11 +335,11 @@ private fun LockCard(
 
             Spacer(Modifier.height(14.dp))
             Row {
-                OutlinedButton(onClick = onBattery, enabled = !working, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onBattery, enabled = canOperate, modifier = Modifier.weight(1f)) {
                     Text("查电量", fontSize = 13.sp)
                 }
                 Spacer(Modifier.width(10.dp))
-                OutlinedButton(onClick = onRemove, enabled = !working, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onRemove, enabled = canOperate, modifier = Modifier.weight(1f)) {
                     Text("删除", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                 }
             }

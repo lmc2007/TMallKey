@@ -1,6 +1,7 @@
 package com.fktm.app
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.os.BundleCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
@@ -15,6 +17,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +43,12 @@ import com.fktm.app.ui.theme.FktmTheme
 import com.fktm.app.util.NotificationPermission
 import com.fktm.app.vm.UnlockViewModel
 import com.fktm.app.vm.WaterViewModel
+import com.fktm.app.water.WaterDevices
+import com.fktm.app.widget.WidgetAction
+import com.fktm.app.widget.WidgetCards
 
 private const val MAIN_TAB_STATE_KEY = "main_tab"
+private const val PENDING_UNLOCK_KEY = "pending_unlock"
 
 private enum class MainTab(val index: Int) { DOOR_LOCKS(0), WATER(1), ABOUT(2) }
 
@@ -53,15 +60,15 @@ class MainActivity : ComponentActivity() {
 
     private val vm: UnlockViewModel by viewModels()
     private val waterVm: WaterViewModel by viewModels()
-    private var pendingAutoUnlock = false
+    private var pendingUnlock: Intent? = null
+    private var widgetWaterLaunch by mutableIntStateOf(0)
     private var tab by mutableIntStateOf(MainTab.DOOR_LOCKS.index)
 
     private val permLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            if (result.values.all { it } && pendingAutoUnlock) {
-                pendingAutoUnlock = false
-                autoUnlock()
-            }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val request = pendingUnlock
+            pendingUnlock = null
+            if (request != null && hasBluetoothPermissions()) handleEntry(request)
         }
 
     /**
@@ -76,7 +83,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedInstanceState?.let { tab = it.getInt(MAIN_TAB_STATE_KEY, MainTab.DOOR_LOCKS.index) }
+        savedInstanceState?.let {
+            tab = it.getInt(MAIN_TAB_STATE_KEY, MainTab.DOOR_LOCKS.index)
+            pendingUnlock = BundleCompat.getParcelable(it, PENDING_UNLOCK_KEY, Intent::class.java)
+        }
         if (savedInstanceState == null) {
             AppTelemetry.instance.appStarted()
         }
@@ -133,7 +143,7 @@ class MainActivity : ComponentActivity() {
                                 onEnsureNotificationPermission = { ensureNotificationPermission() },
                                 onOpenAbout = { tab = MainTab.ABOUT.index },
                             )
-                            MainTab.WATER.index -> WaterScreen(vm = waterVm)
+                            MainTab.WATER.index -> key(widgetWaterLaunch) { WaterScreen(vm = waterVm) }
                             else -> AboutScreen(
                                 repo = repo,
                                 settings = app.updateSettings,
@@ -159,23 +169,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 常驻后台（抓取用的前台服务）依赖通知权限，Android 13+ 没有它会弹框要一次。
-        ensureNotificationPermission()
-
-        if (isUnlockIntent(intent)) {
-            requestAutoUnlock()
+        if (savedInstanceState == null) {
+            // 单击桌面组件时优先显示这次操作的进度或蓝牙授权。
+            if (WidgetAction.fromIntent(intent.action) == null) ensureNotificationPermission()
+            handleEntry(intent)
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt(MAIN_TAB_STATE_KEY, tab)
+        outState.putParcelable(PENDING_UNLOCK_KEY, pendingUnlock)
         super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (isUnlockIntent(intent)) requestAutoUnlock()
+        handleEntry(intent)
     }
 
     /**
@@ -196,26 +206,61 @@ class MainActivity : ComponentActivity() {
 
     private fun ble(): BleLockClient = (application as FktmApp).bleClient
 
-    private fun isUnlockIntent(intent: Intent?): Boolean {
-        val i = intent ?: return false
-        return i.data?.toString()?.contains("unlock") == true
-    }
-
-    private fun requestAutoUnlock() {
-        tab = MainTab.DOOR_LOCKS.index
-        if (hasBluetoothPermissions()) {
-            autoUnlock()
-        } else {
-            pendingAutoUnlock = true
-            ensurePermissions()
+    private fun handleEntry(request: Intent) {
+        val action = WidgetAction.fromIntent(request.action)
+        if (action != null) {
+            val target = WidgetCards.activityTarget(this, request, action) ?: return
+            when (action) {
+                WidgetAction.DOOR -> {
+                    val lock = WidgetCards.findDoor(WidgetCards.locks(this), target)
+                    if (lock == null) {
+                        configureWidget(request, action)
+                        return
+                    }
+                    tab = MainTab.DOOR_LOCKS.index
+                    if (hasBluetoothPermissions()) {
+                        vm.unlock(lock, DoorSource.SHORTCUT)
+                    } else {
+                        deferUnlockForPermission(request)
+                    }
+                }
+                WidgetAction.WATER -> {
+                    if (WaterDevices.list(this).none { it.resNo == target }) {
+                        configureWidget(request, action)
+                        return
+                    }
+                    tab = MainTab.WATER.index
+                    widgetWaterLaunch++
+                    waterVm.quickUseFromWidget(this, target)
+                }
+            }
+            return
+        }
+        when {
+            request.action == WidgetCards.SHOW_DOORS -> tab = MainTab.DOOR_LOCKS.index
+            request.action == WidgetCards.SHOW_WATER -> tab = MainTab.WATER.index
+            request.action == Intent.ACTION_VIEW && request.dataString == "fktm://unlock" -> {
+                tab = MainTab.DOOR_LOCKS.index
+                if (!hasBluetoothPermissions()) {
+                    deferUnlockForPermission(request)
+                    return
+                }
+                val all = WidgetCards.locks(this)
+                val lock = all.firstOrNull { !it.isMv } ?: all.firstOrNull() ?: return
+                vm.unlock(lock, DoorSource.SHORTCUT)
+            }
         }
     }
 
-    private fun autoUnlock() {
-        // 有多把锁时优先 VOC（离线、秒开）；只有 MV 就开 MV（在线取帧）
-        val all = (application as FktmApp).credentialStore.load()
-        val cred = all.firstOrNull { !it.isMv } ?: all.firstOrNull() ?: return
-        vm.unlock(cred, DoorSource.SHORTCUT)
+    private fun configureWidget(request: Intent, action: WidgetAction) {
+        val id = request.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        startActivity(WidgetCards.configuration(this, id, action))
+    }
+
+    private fun deferUnlockForPermission(request: Intent) {
+        if (pendingUnlock != null) return
+        pendingUnlock = request
+        ensurePermissions()
     }
 
     private fun ensurePermissions() {

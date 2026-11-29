@@ -8,10 +8,13 @@ import com.fktm.app.telemetry.TelemetrySettings
 import com.fktm.app.update.ApkInstaller
 import com.fktm.app.update.AppUpdateRepository
 import com.fktm.app.update.UpdateSettings
+import com.fktm.app.widget.WidgetCards
 
 class FktmApp : Application() {
 
-    val credentialStore: CredentialStore by lazy { CredentialStore(this) }
+    val credentialStore: CredentialStore by lazy {
+        CredentialStore(this) { WidgetCards.requestRefresh(this) }
+    }
 
     internal val telemetrySettings by lazy { TelemetrySettings(this) }
 

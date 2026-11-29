@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_door_label">一键开锁</string>
+    <string name="widget_duo_label">一键接水与开锁</string>
+    <string name="widget_water_label">一键接水</string>
+    <string name="widget_door_preview">宿舍门</string>
+    <string name="widget_water_preview">常用饮水机</string>
+    <string name="widget_door_description">一键开锁，%1$s</string>
+    <string name="widget_water_description">一键接水，%1$s</string>
+    <string name="widget_configure_door">配置门锁</string>
+    <string name="widget_configure_water">配置饮水机</string>
+    <string name="widget_config_title">配置桌面小组件</string>
+    <string name="widget_select_door">选择门锁</string>
+    <string name="widget_select_water">选择常用饮水机</string>
+    <string name="widget_add_door">前往门锁页添加</string>
+    <string name="widget_add_water">前往饮水页添加</string>
+    <string name="widget_save">保存</string>
+    <string name="widget_config_failed">保存失败，请重试</string>
+</resources>

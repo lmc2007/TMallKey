@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_frame">#171F21</color>
+    <color name="widget_door_surface">#203A33</color>
+    <color name="widget_door_icon_surface">#2D4D41</color>
+    <color name="widget_door_icon">#4DD0B1</color>
+    <color name="widget_door_title">#E0FAEF</color>
+    <color name="widget_door_label_color">#B4D1C4</color>
+    <color name="widget_water_surface">#203640</color>
+    <color name="widget_water_icon_surface">#2D4A58</color>
+    <color name="widget_water_icon">#9DD5F4</color>
+    <color name="widget_water_title">#E1F3FF</color>
+    <color name="widget_water_label_color">#B5CBD7</color>
+</resources>

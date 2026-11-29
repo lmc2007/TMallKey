@@ -23,7 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
  * 这不是"混淆式"安全 —— 是真正的密钥隔离：即使 prefs 文件被拷走，
  * 没有该设备的 Keystore 也解不开。
  */
-class CredentialStore(context: Context) {
+class CredentialStore(context: Context, private val onChanged: () -> Unit = {}) {
 
     companion object {
         private const val TAG = "fkTMCred"
@@ -107,6 +107,7 @@ class CredentialStore(context: Context) {
     private fun persist(list: List<LockCredential>) {
         val (ct, iv) = encrypt(LockCredentialJson.encode(list))
         prefs.edit().putString(FIELD_CREDENTIALS, ct).putString(FIELD_IV, iv).apply()
+        onChanged()
     }
 
     /** 主锁（列表第一把）。 */
@@ -125,6 +126,7 @@ class CredentialStore(context: Context) {
 
     fun clear() = synchronized(storeLock) {
         prefs.edit().clear().apply()
+        onChanged()
     }
 
     fun hasAny(): Boolean = load().isNotEmpty()

@@ -2,6 +2,7 @@ package com.fktm.app.water
 
 import android.content.Context
 import android.util.Log
+import com.fktm.app.widget.WidgetCards
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -96,6 +97,7 @@ object WaterDevices {
         )
         if (idx >= 0) list[idx] = entry else list.add(entry)
         save(context, list)
+        WidgetCards.requestRefresh(context)
         Log.d(TAG, "water device remembered: ${entry.resNo}")
         return true
     }
@@ -111,6 +113,7 @@ object WaterDevices {
 
     fun remove(context: Context, resNo: String) {
         save(context, readDevices(context).filterNot { it.resNo == resNo })
+        WidgetCards.requestRefresh(context)
     }
 
     private fun save(context: Context, list: List<Saved>) {

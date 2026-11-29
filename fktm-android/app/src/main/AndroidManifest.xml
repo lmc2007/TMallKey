@@ -74,6 +74,31 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true" />
+
+        <receiver
+            android:name=".widget.DoorWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_door_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_door_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WaterDoorWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_duo_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_water_door_info" />
+        </receiver>
+
         <!-- 逆向自检：在 fkTM 进程内加载天猫校园的 SecurityGuard（只供 adb 拉起） -->
         <activity
             android:name=".ui.SgProbeActivity"
