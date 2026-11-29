@@ -24,8 +24,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 版本号唯一来源：update/stable.json 里的 versionCode 必须与这里对齐才能正确判新旧
-        versionCode = 24
-        versionName = "2.1.13"
+        versionCode = 25
+        versionName = "2.1.14"
         vectorDrawables { useSupportLibrary = true }
     }
 
