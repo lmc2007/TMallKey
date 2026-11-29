@@ -9,7 +9,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
 import com.fktm.app.FktmApp
-import com.fktm.app.MainActivity
 import com.fktm.app.R
 import com.fktm.app.credential.LockCredential
 import com.fktm.app.water.WaterDevices
@@ -29,7 +28,7 @@ abstract class WidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action != WidgetCards.REFRESH) return
+        if (intent.action != WidgetCards.REFRESH && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val manager = AppWidgetManager.getInstance(context)
         onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
     }
@@ -82,7 +81,7 @@ internal object WidgetCards {
 
     fun waterLabel(device: WaterDevices.Saved) = device.location.ifBlank { device.name }
 
-    fun activityTarget(context: Context, intent: Intent, action: WidgetAction): String? {
+    fun resolveTarget(context: Context, intent: Intent, action: WidgetAction): String? {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val uri = intent.data ?: return null
         if (uri.scheme != TOKEN_SCHEME || uri.host != id.toString()) return null
@@ -100,16 +99,16 @@ internal object WidgetCards {
             .putExtra("widget_edit_action", action?.name)
 
     private fun click(context: Context, id: Int, action: WidgetAction, binding: WidgetBinding?): PendingIntent {
-        val intent = if (binding == null) {
-            configuration(context, id, action).setData(Uri.parse("fktm-widget-config://$id/${action.name}"))
-        } else {
-            Intent(context, MainActivity::class.java)
-                .setAction(action.intentAction)
-                .setData(Uri.Builder().scheme(TOKEN_SCHEME).authority(id.toString()).appendPath(binding.token).build())
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (binding == null) {
+            val intent = configuration(context, id, action)
+                .setData(Uri.parse("fktm-widget-config://$id/${action.name}"))
+            return PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE)
         }
-        return PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE)
+        val intent = Intent(context, WidgetActionService::class.java)
+            .setAction(action.intentAction)
+            .setData(Uri.Builder().scheme(TOKEN_SCHEME).authority(id.toString()).appendPath(binding.token).build())
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        return PendingIntent.getForegroundService(context, id, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun update(context: Context, manager: AppWidgetManager, id: Int) {

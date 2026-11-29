@@ -16,4 +16,18 @@
     <string name="widget_add_water">前往饮水页添加</string>
     <string name="widget_save">保存</string>
     <string name="widget_config_failed">保存失败，请重试</string>
+    <string name="widget_action_notification">正在执行桌面小组件操作</string>
+    <string name="widget_action_start_failed">系统限制了桌面操作，请在 TmallKey 中重试</string>
+    <string name="widget_action_failed">操作失败，请在 TmallKey 中查看设备状态</string>
+    <string name="widget_action_bluetooth_permission">请先在 TmallKey 中授予蓝牙权限</string>
+    <string name="widget_action_bluetooth_off">请先打开蓝牙</string>
+    <string name="widget_action_campus_login">请先在 TmallKey 中导入天猫校园登录态</string>
+    <string name="widget_action_door_busy">门锁操作正在进行</string>
+    <string name="widget_action_door_open">开锁成功</string>
+    <string name="widget_action_door_sent">开锁指令已发送，请查看门锁</string>
+    <string name="widget_action_check_door">开锁未确认，请查看门锁</string>
+    <string name="widget_action_water_busy">饮水机操作正在进行</string>
+    <string name="widget_action_water_login">请先在 TmallKey 饮水页登录</string>
+    <string name="widget_action_press_water">已解锁，请按饮水机上的「出水」键</string>
+    <string name="widget_action_check_water">解锁未确认，请先查看饮水机</string>
 </resources>

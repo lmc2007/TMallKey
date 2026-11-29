@@ -79,7 +79,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
      *    永远不慢于「取消它从头重连」（建连本身就要 1~7s，是最贵的一步）。
      */
     fun prewarm() {
-        if (state == UnlockState.Working) return
+        if (fktmApp.doorAction.isLocked) return
         // 预热只对 VOC 锁有意义（BLE 建连复用）；MV 锁走在线模式，没有可预热的连接
         val cred = store.load().firstOrNull { !it.isMv } ?: return
         if (client.isReady && client.readyAddress == cred.address) return
@@ -93,7 +93,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
                 // 门不在范围内 / 权限未给：静默失败，用户真开锁时再走完整流程
             } finally {
                 // 预热期间 App 已退到后台 → 立刻交还连接，不做后台驻留
-                if (!client.isAppForeground) client.close()
+                if (!client.isAppForeground && !client.isBusy) client.close()
             }
         }
     }
@@ -105,17 +105,12 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var mvHoldJob: Job? = null
 
-    @Volatile
-    private var mvBusy = false
-
-    private fun mvUnlock(cred: LockCredential, source: DoorSource) {
-        if (mvBusy) return
-        mvBusy = true
+    private fun mvUnlock(cred: LockCredential, source: DoorSource, keepConnection: Boolean): Job {
         mvHoldJob?.cancel()
         state = UnlockState.Working
         logText = ""
         batteryText = null
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val started = System.currentTimeMillis()
             val result = try {
                 // MV 开锁是**在线**的：会话在天猫校园里重新登录后旧 cookie2 会失效，
@@ -139,9 +134,10 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
+            } finally {
+                if (!keepConnection) com.fktm.app.mv.MvBleClient.close()
             }
             val cost = System.currentTimeMillis() - started
-            mvBusy = false
             state = result.fold(
                 onSuccess = { UnlockState.Success("$it（${cost}ms）") },
                 onFailure = { error ->
@@ -154,15 +150,15 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
                 },
             )
             AppTelemetry.instance.doorUnlockResult(DoorMode.MV, source, result.isSuccess)
-            if (result.isSuccess) {
+            if (result.isSuccess && keepConnection) {
                 // 开锁成功：保活 10 秒再断（期间再点开锁直接复用连接）
                 mvHoldJob?.cancel()
                 mvHoldJob = viewModelScope.launch {
                     kotlinx.coroutines.delay(10_000)
-                    if (!mvBusy) com.fktm.app.mv.MvBleClient.close()
+                    if (!fktmApp.doorAction.isLocked) com.fktm.app.mv.MvBleClient.close()
                 }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { fktmApp.doorAction.unlock() } }
     }
 
     /**
@@ -230,17 +226,17 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
     private var mvPrewarmJob: Job? = null
 
     fun mvPrewarm() {
+        if (fktmApp.doorAction.isLocked) return
         val mv = store.load().firstOrNull { it.isMv } ?: return
         if (com.fktm.app.mv.MvBleClient.isConnectedTo(mv.address)) {
             // 已连接：重置 20 秒倒计时
             mvPrewarmJob?.cancel()
             mvPrewarmJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(20_000)
-                if (!mvBusy) com.fktm.app.mv.MvBleClient.close()
+                if (!fktmApp.doorAction.isLocked) com.fktm.app.mv.MvBleClient.close()
             }
             return
         }
-        if (mvBusy) return
         mvPrewarmJob?.cancel()
         mvPrewarmJob = viewModelScope.launch {
             try {
@@ -252,7 +248,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
             }
             // 连上起算 20 秒：没开锁就断开
             kotlinx.coroutines.delay(20_000)
-            if (!mvBusy) com.fktm.app.mv.MvBleClient.close()
+            if (!fktmApp.doorAction.isLocked) com.fktm.app.mv.MvBleClient.close()
         }
     }
 
@@ -326,17 +322,18 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 开锁主流程：后台线程跑 GATT，不阻塞 UI。 */
-    internal fun unlock(cred: LockCredential, source: DoorSource = DoorSource.LIST) {
-        if (state == UnlockState.Working) return
+    internal fun unlock(
+        cred: LockCredential,
+        source: DoorSource = DoorSource.LIST,
+        keepMvConnection: Boolean = true,
+    ): Job? {
+        if (!fktmApp.doorAction.tryLock()) return null
         operationAddress = cred.address
-        if (cred.isMv) {
-            mvUnlock(cred, source)
-            return
-        }
+        if (cred.isMv) return mvUnlock(cred, source, keepMvConnection)
         state = UnlockState.Working
         logText = ""
         batteryText = null
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val started = System.currentTimeMillis()
             // 预热若正在建连：**不打断**。连接建立是要花 1~7s 的真活儿，
             // 取消它 = 从头重连，只会更慢；交给 connectMutex 排队等它跑完再复用。
@@ -368,11 +365,11 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
                 UnlockState.Failure("${result.second}（${cost}ms）")
             }
             AppTelemetry.instance.doorUnlockResult(DoorMode.VOC, source, result.first)
-        }
+        }.also { job -> job.invokeOnCompletion { fktmApp.doorAction.unlock() } }
     }
 
     fun readBattery(cred: LockCredential) {
-        if (state == UnlockState.Working) return
+        if (!fktmApp.doorAction.tryLock()) return
         operationAddress = cred.address
         state = UnlockState.Working
         logText = ""
@@ -391,7 +388,7 @@ class UnlockViewModel(app: Application) : AndroidViewModel(app) {
             }
             batteryText = r.third
             state = if (r.first) UnlockState.Success(r.third) else UnlockState.Failure(r.third)
-        }
+        }.invokeOnCompletion { fktmApp.doorAction.unlock() }
     }
 
     override fun onCleared() {

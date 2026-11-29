@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
     private fun handleEntry(request: Intent) {
         val action = WidgetAction.fromIntent(request.action)
         if (action != null) {
-            val target = WidgetCards.activityTarget(this, request, action) ?: return
+            val target = WidgetCards.resolveTarget(this, request, action) ?: return
             when (action) {
                 WidgetAction.DOOR -> {
                     val lock = WidgetCards.findDoor(WidgetCards.locks(this), target)

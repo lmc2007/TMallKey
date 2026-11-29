@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fktm.app.FktmApp
 import com.fktm.app.telemetry.AppTelemetry
 import com.fktm.app.telemetry.AppTelemetry.AddMethod
 import com.fktm.app.telemetry.AppTelemetry.WaterUnlockResult
@@ -23,6 +24,7 @@ import com.fktm.app.water.LockImport
 import com.fktm.app.water.WaterSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -348,22 +350,24 @@ class WaterViewModel : ViewModel() {
     }
 
     /** 桌面入口可能冷启动，先载入本机会话。真正的解锁仍由 quickUse 完成。 */
-    internal fun quickUseFromWidget(context: Context, resNo: String) {
-        if (state.busy) return
+    internal fun quickUseFromWidget(context: Context, resNo: String): Job? {
+        if (state.busy) return null
         val appContext = context.applicationContext
         prepare(appContext, probeSession = false)
-        quickUse(appContext, resNo)
+        return quickUse(appContext, resNo)
     }
 
     /** 一次明确点击，校验该设备并解锁。所有设备操作在请求期间保持锁定。 */
-    fun quickUse(context: Context, resNo: String) {
-        if (state.busy || !state.loggedIn) return
-        if (state.devices.none { it.resNo == resNo }) return
+    fun quickUse(context: Context, resNo: String): Job? {
+        if (state.busy || !state.loggedIn) return null
+        if (state.devices.none { it.resNo == resNo }) return null
+        val operation = (context.applicationContext as FktmApp).waterAction
+        if (!operation.tryLock()) return null
         state = state.copy(
             busy = true, status = "检查设备…", error = null,
             processingResNo = resNo, deviceError = null, lastUnlockedResNo = null,
         )
-        viewModelScope.launch {
+        return viewModelScope.launch {
             var sentUnlock = false
             var result: WaterUnlockResult? = null
             try {
@@ -398,7 +402,7 @@ class WaterViewModel : ViewModel() {
                 state = state.copy(busy = false, processingResNo = null)
                 result?.let { AppTelemetry.instance.waterUnlockResult(it) }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { operation.unlock() } }
     }
 
     fun setSortMode(context: Context, mode: WaterDeviceSortMode) {

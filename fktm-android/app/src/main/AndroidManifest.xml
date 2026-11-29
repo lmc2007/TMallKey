@@ -79,12 +79,18 @@
             android:exported="true"
             android:excludeFromRecents="true" />
 
+        <service
+            android:name=".widget.WidgetActionService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <receiver
             android:name=".widget.DoorWidgetProvider"
             android:exported="false"
             android:label="@string/widget_door_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_door_info" />
         </receiver>
@@ -95,6 +101,7 @@
             android:label="@string/widget_duo_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_water_door_info" />
         </receiver>
