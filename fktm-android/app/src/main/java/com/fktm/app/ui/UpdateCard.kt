@@ -52,6 +52,7 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
 
     val downloadState by repo.downloadState.collectAsStateWithLifecycle()
     val release = (result as? UpdateCheckResult.UpdateAvailable)?.release
+    val running = downloadState as? UpdateDownloadState.Running
 
     LaunchedEffect(release) {
         if (release?.changelogLoading != true) return@LaunchedEffect
@@ -129,7 +130,9 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
                 )
             }
 
-            if (release != null) {
+            if (running != null && running.release.versionCode != release?.versionCode) {
+                DownloadStatusOnly(downloadState, repo::cancelDownload)
+            } else if (release != null) {
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(10.dp))
@@ -140,8 +143,6 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
                     onCancel = { repo.cancelDownload() },
                     onOpenPage = { repo.openReleasePage(release) },
                 )
-            } else {
-                DownloadStatusOnly(downloadState, repo::cancelDownload)
             }
 
             if (showSettings) {

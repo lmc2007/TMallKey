@@ -39,6 +39,8 @@ class ApkInstaller(
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                 context.packageManager.canRequestPackageInstalls()
 
+    fun clearCache(): Int = clearUpdaterCache(File(context.cacheDir, "updates"))
+
     fun openUrl(url: String) {
         runCatching {
             context.startActivity(

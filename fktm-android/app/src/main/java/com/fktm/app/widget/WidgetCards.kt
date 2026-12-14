@@ -138,15 +138,15 @@ internal object WidgetCards {
                 R.string.widget_water_label, R.string.widget_configure_water, actionFirst = true)
             views.setContentDescription(R.id.widget_water_button, waterName?.let { context.getString(R.string.widget_water_description, it) }
                 ?: context.getString(R.string.widget_configure_water))
+            if (water != null) feedback.text(id, WidgetAction.WATER, binding.token)?.let {
+                views.setTextViewText(R.id.widget_water_caption, it)
+                views.setContentDescription(R.id.widget_water_button, "$waterName，$it")
+            }
             views.setOnClickPendingIntent(R.id.widget_water_button, click(context, id, WidgetAction.WATER, binding.takeIf { water != null }))
         }
         if (lock != null) feedback.text(id, WidgetAction.DOOR, binding.token)?.let {
             views.setTextViewText(R.id.widget_door_caption, it)
             views.setContentDescription(R.id.widget_door_button, "$doorName，$it")
-        }
-        if (hasWater && binding?.waterResNo != null) feedback.text(id, WidgetAction.WATER, binding.token)?.let {
-            views.setTextViewText(R.id.widget_water_caption, it)
-            views.setContentDescription(R.id.widget_water_button, it)
         }
         manager.updateAppWidget(id, views)
     }

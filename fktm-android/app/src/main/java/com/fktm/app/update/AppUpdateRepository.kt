@@ -168,10 +168,23 @@ class AppUpdateRepository(
     // ---------------------------------------------------------------- 下载安装
 
     fun downloadAndInstall(release: UpdateRelease) {
-        if (release.asset == null) openReleasePage(release) else downloads.start(release)
+        if (release.asset == null) {
+            openReleasePage(release)
+            return
+        }
+        if (downloads.start(release) != null) {
+            runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(
+                    appContext,
+                    android.content.Intent(appContext, UpdateDownloadService::class.java),
+                )
+            }.onFailure { android.util.Log.w(TAG, "无法启动下载前台服务，下载仍会继续", it) }
+        }
     }
 
     fun cancelDownload() = downloads.cancel()
+
+    suspend fun clearDownloadCache(): Int? = downloads.clearCache(installer::clearCache)
 
     /** 打开发布页（浏览器）。 */
     fun openReleasePage(release: UpdateRelease) {

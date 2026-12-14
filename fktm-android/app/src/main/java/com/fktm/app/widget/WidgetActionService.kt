@@ -56,7 +56,8 @@ class WidgetActionService : Service() {
 
         val action = WidgetAction.fromIntent(intent?.action)
         val target = if (intent != null && action != null) WidgetCards.resolveTarget(this, intent, action) else null
-        if (target == null || action == null || intent == null) {
+        val token = intent?.data?.pathSegments?.singleOrNull()
+        if (target == null || action == null || intent == null || token == null) {
             if (actions.isEmpty() && pendingResets == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -66,7 +67,6 @@ class WidgetActionService : Service() {
         }
 
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val token = intent.data!!.lastPathSegment!! // resolveTarget 已验证绑定
         scope.launch {
             val feedback = WidgetCards.feedback
             var entry = feedback.show(widgetId, action, token, getString(R.string.widget_processing))
@@ -92,9 +92,15 @@ class WidgetActionService : Service() {
                     getString(R.string.widget_action_door_sent) -> getString(R.string.widget_door_sent)
                     getString(R.string.widget_action_door_open) -> message
                     getString(R.string.widget_action_bluetooth_off) -> message
+                    getString(R.string.widget_action_campus_login), getString(R.string.widget_action_water_login) ->
+                        getString(R.string.widget_login_needed)
+                    getString(R.string.widget_action_bluetooth_permission) -> getString(R.string.widget_grant_needed)
+                    getString(R.string.widget_action_door_busy), getString(R.string.widget_action_water_busy) ->
+                        getString(R.string.widget_busy)
                     getString(R.string.widget_action_check_door), getString(R.string.widget_action_check_water) ->
                         getString(R.string.widget_unconfirmed)
-                    else -> getString(R.string.widget_failed)
+                    else -> if (message.contains("未确认")) getString(R.string.widget_unconfirmed)
+                        else getString(R.string.widget_failed)
                 }
                 entry = feedback.show(widgetId, action, token, caption)
                 refresh(widgetId)
