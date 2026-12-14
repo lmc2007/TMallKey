@@ -87,6 +87,8 @@ internal fun AboutScreen(
         Text("更新", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         UpdateCard(repo = repo, settings = settings)
+        Spacer(Modifier.height(14.dp))
+        MaintenanceCard(repo)
 
         Spacer(Modifier.height(18.dp))
     }

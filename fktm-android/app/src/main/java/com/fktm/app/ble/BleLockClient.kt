@@ -458,6 +458,7 @@ class BleLockClient(private val appContext: Context) {
                     if (writeChar == null && isWrite) writeChar = c
                     if (notifyChar == null && isNotify) notifyChar = c
                 }
+                publishStatus()
                 if (writeChar == null || notifyChar == null) {
                     note("缺少 write/notify 特征: ${svc.characteristics.map { it.uuid.toString() to it.properties }}")
                     if (!done.isCompleted) done.complete(false)

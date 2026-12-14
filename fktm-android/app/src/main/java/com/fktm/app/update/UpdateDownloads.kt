@@ -3,6 +3,8 @@ package com.fktm.app.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,11 +21,12 @@ internal class UpdateDownloads(
 ) {
     private val current = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val state = current.asStateFlow()
+    private var cleaning = false
     private var active: Job? = null
 
     @Synchronized
     fun start(release: UpdateRelease): Job? {
-        if (active != null) return null
+        if (active != null || cleaning) return null
         current.value = UpdateDownloadState.Running(release, 0, release.asset?.size)
         var result: UpdateDownloadState = UpdateDownloadState.Idle
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -50,6 +53,18 @@ internal class UpdateDownloads(
         }
         job.start()
         return job
+    }
+
+    suspend fun clearCache(clean: () -> Int): Int? {
+        synchronized(this) {
+            if (active != null || cleaning) return null
+            cleaning = true
+        }
+        return try {
+            withContext(Dispatchers.IO) { clean() }
+        } finally {
+            synchronized(this) { cleaning = false }
+        }
     }
 
     @Synchronized

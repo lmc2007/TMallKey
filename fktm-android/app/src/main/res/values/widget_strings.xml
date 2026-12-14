@@ -37,4 +37,7 @@
     <string name="widget_failed">操作失败</string>
     <string name="widget_door_alias">门锁显示名（可选）</string>
     <string name="widget_water_alias">饮水机显示名（可选）</string>
+    <string name="widget_login_needed">请先登录</string>
+    <string name="widget_grant_needed">请授权蓝牙</string>
+    <string name="widget_busy">操作进行中</string>
 </resources>

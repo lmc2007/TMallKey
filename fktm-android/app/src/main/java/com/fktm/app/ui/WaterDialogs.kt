@@ -127,8 +127,8 @@ internal fun WaterManageDialog(
     onSave: (List<WaterDevices.Saved>) -> Unit,
     onClose: () -> Unit,
 ) {
-    var draftIds by rememberSaveable { mutableStateOf(ArrayList(devices.map { it.resNo })) }
-    var aliases by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    var draftIds by rememberSaveable { mutableStateOf<List<String>>(devices.map { it.resNo }) }
+    var aliases by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var removed by rememberSaveable { mutableStateOf<String?>(null) }
     var removedAt by rememberSaveable { mutableIntStateOf(0) }
@@ -208,7 +208,7 @@ internal fun WaterManageDialog(
                             DeviceLocation(device.location)
                             if (editing == id) OutlinedTextField(
                                 value = device.alias,
-                                onValueChange = { value -> aliases = HashMap(aliases).apply { put(id, value.take(32)) } },
+                                onValueChange = { value -> aliases = aliases + (id to value.take(32)) },
                                 label = { Text("备注名，留空恢复原名") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),

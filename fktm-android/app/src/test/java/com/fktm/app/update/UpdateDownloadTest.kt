@@ -25,6 +25,7 @@ class UpdateDownloadTest {
         assertNull(downloads.start(release))
         downloads.cancel()
         closing.await()
+        assertNull(downloads.clearCache { error("cancel still cleaning up") })
         assertTrue((downloads.state.value as UpdateDownloadState.Running).cancelling)
         assertNull(downloads.start(release))
         finish.complete(Unit)

@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         when {
+            request.action == com.fktm.app.update.UpdateDownloadService.ACTION_SHOW_UPDATE -> tab = MainTab.ABOUT.index
             request.action == WidgetCards.SHOW_DOORS -> tab = MainTab.DOOR_LOCKS.index
             request.action == WidgetCards.SHOW_WATER -> tab = MainTab.WATER.index
             request.action == Intent.ACTION_VIEW && request.dataString == "fktm://unlock" -> {

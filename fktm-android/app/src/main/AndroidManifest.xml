@@ -125,6 +125,11 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".update.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!--
           抓取凭证期间的前台服务。
           抓取要求用户切到天猫校园开一次锁 → fkTM 全程在后台；
