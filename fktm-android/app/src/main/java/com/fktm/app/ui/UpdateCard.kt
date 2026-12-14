@@ -41,12 +41,7 @@ import com.fktm.app.update.UpdateRelease
 import com.fktm.app.update.UpdateSettings
 import kotlinx.coroutines.launch
 
-/**
- * 「检查更新」卡片。
- *
- * 首次进入时若超过设定阈值会静默检查一次（失败不打扰用户，
- * 只有手动点「检查更新」才会把错误原因显示出来）。
- */
+/** 手动检查更新，展示检查结果和下载进度。 */
 @Composable
 fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
     val scope = rememberCoroutineScope()
@@ -57,24 +52,22 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
 
     val downloadState by repo.downloadState.collectAsStateWithLifecycle()
     val release = (result as? UpdateCheckResult.UpdateAvailable)?.release
-        ?: (result as? UpdateCheckResult.Ignored)?.release
 
     LaunchedEffect(release) {
         if (release?.changelogLoading != true) return@LaunchedEffect
         val loaded = repo.loadChangelog(release)
         result = when (val current = result) {
             is UpdateCheckResult.UpdateAvailable -> if (current.release == release) current.copy(release = loaded) else current
-            is UpdateCheckResult.Ignored -> if (current.release == release) current.copy(release = loaded) else current
             else -> current
         }
     }
 
-    fun runCheck(force: Boolean) {
+    fun runCheck() {
         if (checking) return
         checking = true
         scope.launch {
             try {
-                result = repo.checkForUpdate(force = force)
+                result = repo.checkForUpdate()
             } finally {
                 checking = false
             }
@@ -104,7 +97,7 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
                     Text(if (showSettings) "收起" else "设置", fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { runCheck(force = true) }, enabled = !checking) {
+                Button(onClick = { runCheck() }, enabled = !checking) {
                     if (checking) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
@@ -142,14 +135,9 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
                 Spacer(Modifier.height(10.dp))
                 ReleaseSection(
                     release = release,
-                    isIgnored = result is UpdateCheckResult.Ignored,
                     downloadState = downloadState,
                     onDownload = { scope.launch { repo.downloadAndInstall(release) } },
                     onCancel = { repo.cancelDownload() },
-                    onIgnore = {
-                        repo.ignoreRelease(release)
-                        result = UpdateCheckResult.Ignored(release)
-                    },
                     onOpenPage = { repo.openReleasePage(release) },
                 )
             } else {
@@ -169,11 +157,9 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
 @Composable
 private fun ReleaseSection(
     release: UpdateRelease,
-    isIgnored: Boolean,
     downloadState: UpdateDownloadState,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
-    onIgnore: () -> Unit,
     onOpenPage: () -> Unit,
 ) {
     // 只认「正在下载的就是本卡片这一版」，避免下载别的版本时这里也跟着转
@@ -247,15 +233,6 @@ private fun ReleaseSection(
         else -> Unit
     }
 
-    if (isIgnored) {
-        Text(
-            "该版本已被忽略，自动检查不会再提示。",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-        )
-        Spacer(Modifier.height(6.dp))
-    }
-
     Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
         Text(
             if (release.asset == null) "该版本无可安装包，去发布页" else "下载并安装",
@@ -263,15 +240,8 @@ private fun ReleaseSection(
         )
     }
     Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onOpenPage, modifier = Modifier.weight(1f)) {
-            Text("打开发布页", fontSize = 12.sp)
-        }
-        if (!isIgnored) {
-            OutlinedButton(onClick = onIgnore, modifier = Modifier.weight(1f)) {
-                Text("忽略此版本", fontSize = 12.sp)
-            }
-        }
+    OutlinedButton(onClick = onOpenPage, modifier = Modifier.fillMaxWidth()) {
+        Text("打开发布页", fontSize = 12.sp)
     }
 }
 
@@ -348,7 +318,6 @@ private fun statusText(result: UpdateCheckResult?): String = when (result) {
     null -> "尚未检查。"
     is UpdateCheckResult.UpdateAvailable -> "发现新版本 v${result.release.versionName}。"
     is UpdateCheckResult.UpToDate -> "已是最新版本（v${result.currentVersionName}）。"
-    is UpdateCheckResult.Ignored -> "v${result.release.versionName} 已被忽略。"
     is UpdateCheckResult.Preparing -> "v${result.versionName} 正在灰度发布中，暂不可安装。"
     is UpdateCheckResult.Failed -> "检查失败，所有更新源均不可用。"
 }

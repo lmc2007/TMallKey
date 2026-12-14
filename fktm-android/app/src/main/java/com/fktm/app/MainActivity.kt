@@ -101,12 +101,12 @@ class MainActivity : ComponentActivity() {
                 val downloadState by repo.downloadState.collectAsStateWithLifecycle()
                 val scope = rememberCoroutineScope()
 
-                // 每次启动都查一次更新（不看待机阈值）：有新版就弹窗，
+                // 每次启动都查一次更新：有新版就弹窗，
                 // 用户点「稍后」本次进程内不再打扰。失败静默 —— 检查更新不该挡住开锁。
                 // 放在 Activity 这一层而不是「关于」页，是为了不进关于页也能收到提示。
                 LaunchedEffect(Unit) {
                     val r = withContext(Dispatchers.IO) {
-                        runCatching { repo.checkForUpdate(force = true) }.getOrNull()
+                        runCatching { repo.checkForUpdate() }.getOrNull()
                     }
                     if (r is UpdateCheckResult.UpdateAvailable) release = r.release
                 }

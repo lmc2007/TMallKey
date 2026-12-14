@@ -46,16 +46,13 @@ data class UpdateRelease(
         }
 }
 
-/** 检查结果，五态。 */
+/** 检查结果，四态。 */
 sealed interface UpdateCheckResult {
     /** 有更新的正式版本可以装。 */
     data class UpdateAvailable(val release: UpdateRelease) : UpdateCheckResult
 
     /** 已是最新。 */
     data class UpToDate(val currentVersionName: String) : UpdateCheckResult
-
-    /** 有更新，但用户此前选了「忽略此版本」（重新手动检查时会绕过）。 */
-    data class Ignored(val release: UpdateRelease) : UpdateCheckResult
 
     /**
      * 清单上版本更高，但 `isReady=false` —— 说明新版本正在灰度/尚未上传完成，
@@ -97,14 +94,4 @@ enum class DownloadMode(val label: String) {
 
     /** 只走 GitHub 直连。 */
     DIRECT("GitHub 直连"),
-}
-
-/** 启动时自动检查的时间阈值。 */
-enum class LaunchCheckThreshold(val label: String, val hours: Long?) {
-    MANUAL("仅手动", null),
-    HOURS_6("每 6 小时", 6),
-    HOURS_12("每 12 小时", 12),
-    HOURS_24("每 24 小时", 24),
-    DAYS_3("每 3 天", 72),
-    DAYS_7("每 7 天", 168),
 }
