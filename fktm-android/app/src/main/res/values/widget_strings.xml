@@ -30,4 +30,11 @@
     <string name="widget_action_water_login">请先在 TmallKey 饮水页登录</string>
     <string name="widget_action_press_water">已解锁，请按饮水机上的「出水」键</string>
     <string name="widget_action_check_water">解锁未确认，请先查看饮水机</string>
+    <string name="widget_processing">处理中…</string>
+    <string name="widget_water_ready">请按出水键</string>
+    <string name="widget_door_sent">指令已发送</string>
+    <string name="widget_unconfirmed">结果未确认</string>
+    <string name="widget_failed">操作失败</string>
+    <string name="widget_door_alias">门锁显示名（可选）</string>
+    <string name="widget_water_alias">饮水机显示名（可选）</string>
 </resources>

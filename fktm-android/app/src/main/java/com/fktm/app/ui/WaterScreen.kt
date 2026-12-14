@@ -190,13 +190,13 @@ private fun WaterDeviceRow(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(device.name, style = MaterialTheme.typography.titleMedium)
+                    Text(device.displayName, style = MaterialTheme.typography.titleMedium)
                     DeviceLocation(device.location)
                 }
                 Button(
                     onClick = onUse,
                     enabled = canUse,
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "解锁接水，${device.name} ${device.location}" },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "解锁接水，${device.displayName} ${device.location}" },
                 ) { Text(progress ?: "解锁接水") }
             }
             if (error != null) {
