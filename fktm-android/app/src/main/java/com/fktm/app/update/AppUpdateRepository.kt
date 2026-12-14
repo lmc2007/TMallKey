@@ -50,7 +50,19 @@ class AppUpdateRepository(
 
     // ---------------------------------------------------------------- 检查更新
 
-    suspend fun checkForUpdate(): UpdateCheckResult {
+    internal val checks = UpdateChecks(scope) {
+        try {
+            withContext(Dispatchers.IO) { fetchUpdate() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UpdateCheckResult.Failed(e.message ?: "检查更新失败")
+        }
+    }
+
+    suspend fun checkForUpdate(): UpdateCheckResult = checks.request().await()
+
+    private suspend fun fetchUpdate(): UpdateCheckResult {
         val start = settings.preferredSourceIndex.coerceIn(0, (sources.size - 1).coerceAtLeast(0))
         val ordered = sources.drop(start) + sources.take(start)
 

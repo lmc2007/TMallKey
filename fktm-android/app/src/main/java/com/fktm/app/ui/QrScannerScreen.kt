@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -34,12 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -78,27 +71,37 @@ fun QrScannerScreen(
     val executor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember { PreviewView(context) }
 
-    DisposableEffect(granted) {
+    var cameraFailed by remember { mutableStateOf(false) }
+    DisposableEffect(granted, lifecycleOwner) {
         if (!granted) return@DisposableEffect onDispose { }
         val disposed = AtomicBoolean(false)
         val main = ContextCompat.getMainExecutor(context)
-        val future = ProcessCameraProvider.getInstance(context)
+        val future = runCatching { ProcessCameraProvider.getInstance(context) }.getOrNull()
+        if (future == null) {
+            cameraFailed = true
+            return@DisposableEffect onDispose { }
+        }
         future.addListener({
             if (disposed.get()) return@addListener
-            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
+            val provider = runCatching { future.get() }.getOrElse {
+                cameraFailed = true
+                return@addListener
+            }
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(previewView.surfaceProvider)
             }
             val analysis = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
+            val decoder = QrFrameDecoder()
             analysis.setAnalyzer(executor) { proxy ->
-                if (found.get()) {
+                val text = try {
+                    if (found.get() || disposed.get() || !decoder.shouldAnalyze(proxy.imageInfo.timestamp)) return@setAnalyzer
+                    val y = proxy.planes[0]
+                    decoder.decode(y.buffer, proxy.width, proxy.height, y.rowStride, y.pixelStride)
+                } finally {
                     proxy.close()
-                    return@setAnalyzer
                 }
-                val text = decode(proxy)
-                proxy.close()
                 if (text != null && found.compareAndSet(false, true)) {
                     main.execute { if (!disposed.get()) onDetected(text) }
                 }
@@ -111,7 +114,7 @@ fun QrScannerScreen(
                     preview,
                     analysis,
                 )
-            }
+            }.onFailure { cameraFailed = true }
         }, main)
 
         onDispose {
@@ -123,7 +126,7 @@ fun QrScannerScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        if (granted) {
+        if (granted && !cameraFailed) {
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         } else {
             Column(
@@ -131,17 +134,16 @@ fun QrScannerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("需要相机权限才能扫码", fontSize = 15.sp)
-                Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
+                Text(if (cameraFailed) "相机不可用，请手动输入设备号" else "需要相机权限才能扫码", fontSize = 15.sp)
+                if (!granted) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
                     Text("授予权限")
                 }
                 Button(onClick = onManualInput) { Text("手动输入") }
             }
         }
 
-        // 取景框提示 + 关闭
-        Text(
-            "把饮水机上的二维码放进框内",
+        if (granted && !cameraFailed) Text(
+            "将饮水机二维码对准画面中央",
             color = Color.White,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
@@ -162,45 +164,3 @@ fun QrScannerScreen(
         }
     }
 }
-
-/** 单帧解码：YUV_420_888 只取 Y 平面（灰度足够解 QR）。 */
-private fun decode(proxy: ImageProxy): String? = runCatching {
-    val y = proxy.planes[0]
-    val buffer = y.buffer
-    val w = proxy.width
-    val h = proxy.height
-    val rowStride = y.rowStride
-    val pixelStride = y.pixelStride
-
-    val data = ByteArray(w * h)
-    if (pixelStride == 1 && rowStride == w) {
-        buffer.get(data, 0, w * h)
-    } else {
-        // 行末有 padding，逐行拷；顺便按 pixelStride 抽点
-        val row = ByteArray(rowStride)
-        var out = 0
-        for (r in 0 until h) {
-            buffer.position(r * rowStride)
-            val len = minOf(rowStride, buffer.remaining())
-            buffer.get(row, 0, len)
-            var c = 0
-            for (x in 0 until w) {
-                data[out++] = row[c]
-                c += pixelStride
-                if (c >= rowStride) break
-            }
-        }
-    }
-
-    val source = PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)
-    val bitmap = BinaryBitmap(HybridBinarizer(source))
-    val reader = MultiFormatReader().apply {
-        setHints(
-            mapOf(
-                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-                DecodeHintType.TRY_HARDER to true,
-            )
-        )
-    }
-    reader.decodeWithState(bitmap).text
-}.getOrNull()

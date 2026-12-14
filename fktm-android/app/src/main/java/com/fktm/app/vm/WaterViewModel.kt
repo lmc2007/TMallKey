@@ -412,19 +412,15 @@ class WaterViewModel : ViewModel() {
         AppTelemetry.instance.waterSortChanged(mode)
     }
 
-    fun saveCustomOrder(context: Context, resNos: List<String>) {
+    fun saveDevices(context: Context, kept: List<WaterDevices.Saved>) {
         if (state.busy) return
-        WaterDevices.saveCustomOrder(context.applicationContext, resNos)
-        reloadDevices(context)
-    }
-
-    fun removeDevice(context: Context, resNo: String) {
-        if (state.busy) return
-        WaterDevices.remove(context.applicationContext, resNo)
-        reloadDevices(context)
+        val app = context.applicationContext
+        WaterDevices.applyEdits(app, state.devices.map { it.resNo }.toSet(), kept)
+        reloadDevices(app)
+        val ids = state.devices.map { it.resNo }.toSet()
         state = state.copy(
-            deviceError = state.deviceError?.takeUnless { it.resNo == resNo },
-            lastUnlockedResNo = state.lastUnlockedResNo?.takeUnless { it == resNo },
+            deviceError = state.deviceError?.takeIf { it.resNo in ids },
+            lastUnlockedResNo = state.lastUnlockedResNo?.takeIf { it in ids },
         )
     }
 

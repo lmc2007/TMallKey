@@ -31,7 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +55,6 @@ import com.fktm.app.credential.GrabForegroundService
 import com.fktm.app.vm.UnlockState
 import com.fktm.app.vm.UnlockViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.fktm.app.credential.RootGrabber
@@ -73,7 +72,7 @@ fun MainScreen(
     val app = LocalContext.current.applicationContext as FktmApp
 
     // 从饮水页抓到新门锁凭证后，切回本页时刷新列表
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -87,18 +86,7 @@ fun MainScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 连接状态角标的数据源。连接本身由 BleLockClient 自己按超时回收
-    // （冷启动 30s 窗口 / 开锁后保活 60s / 退后台立即让出），
-    // 这里只负责把「现在是不是已经连上」画出来，让用户知道点了能不能秒开。
-    var bleReady by remember { mutableStateOf(false) }
-    var bleConnecting by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            bleReady = app.bleClient.isReady
-            bleConnecting = app.bleClient.isConnecting
-            delay(500)
-        }
-    }
+    val connection by app.bleClient.connectionStatus.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -121,8 +109,8 @@ fun MainScreen(
         if (locks.isNotEmpty() && vm.state !is UnlockState.Working) {
             Spacer(Modifier.height(10.dp))
             ConnectionBadge(
-                ready = bleReady,
-                connecting = bleConnecting,
+                ready = connection.ready,
+                connecting = connection.connecting,
                 target = vm.locks.firstOrNull()?.address,
             )
         }

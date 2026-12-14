@@ -2,8 +2,11 @@ package com.fktm.app.water
 
 import android.content.Context
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 
 /**
@@ -22,13 +25,21 @@ object WaterDiag {
 
     fun file(context: Context): File = File(context.filesDir, FILE)
 
-    @Synchronized
+    private val clock = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
+    // 诊断日志允许丢弃积压的旧记录，不让慢存储阻塞页面或无限占用内存。
+    private val writer = ThreadPoolExecutor(
+        1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(128), ThreadPoolExecutor.DiscardOldestPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
+
     fun log(context: Context, event: String, detail: String = "") {
-        val f = file(context)
-        runCatching {
-            if (f.length() > MAX_BYTES) f.delete()
-            val ts = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-            f.appendText("$ts $event${if (detail.isBlank()) "" else " | $detail"}\n")
+        val app = context.applicationContext
+        val time = LocalTime.now()
+        writer.execute {
+            runCatching {
+                val f = file(app)
+                if (f.length() > MAX_BYTES) f.delete()
+                f.appendText("${time.format(clock)} $event${if (detail.isBlank()) "" else " | $detail"}\n")
+            }
         }
     }
 
