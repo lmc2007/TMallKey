@@ -3,11 +3,62 @@ package com.fktm.app.telemetry
 import com.fktm.app.water.WaterDeviceSortMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class AppTelemetryTest {
+    private val settings = object : TelemetryPreferences {
+        override var enabled = true
+        override var lastAppStartDate: String? = null
+    }
+
+    @Test fun launchDateSurvivesTelemetryRecreationAndResetsOnNextLocalDay() {
+        var date = LocalDate.of(2026, 12, 31)
+        val events = mutableListOf<String>()
+        fun newTelemetry() = AppTelemetry(settings, today = { date }) { event, _ -> events += event }
+
+        newTelemetry().appStarted()
+        val restarted = newTelemetry()
+        restarted.appStarted()
+        assertEquals(listOf("app_started"), events)
+
+        date = date.plusDays(1)
+        restarted.appStarted()
+        restarted.appStarted()
+        assertEquals(listOf("app_started", "app_started"), events)
+    }
+
+    @Test fun disabledOrFailedLaunchDoesNotConsumeTheDay() {
+        var attempts = 0
+        val telemetry = AppTelemetry(settings) { _, _ ->
+            attempts++
+            if (attempts == 1) error("SDK unavailable")
+        }
+
+        settings.enabled = false
+        telemetry.appStarted()
+        assertEquals(0, attempts)
+        settings.enabled = true
+        telemetry.appStarted()
+        telemetry.appStarted()
+        telemetry.appStarted()
+        assertEquals(2, attempts)
+    }
+
+    @Test fun repeatedStartsOnlySendOneLaunchWithoutLimitingOtherEvents() {
+        val events = mutableListOf<String>()
+        val telemetry = AppTelemetry(settings) { event, _ -> events += event }
+
+        repeat(2) {
+            telemetry.appStarted()
+            telemetry.waterSortChanged(WaterDeviceSortMode.CUSTOM)
+        }
+
+        assertEquals(listOf("app_started", "water_sort_mode_changed", "water_sort_mode_changed"), events)
+    }
+
     @Test fun eventsUseFixedNamesAndProperties() {
         val events = mutableListOf<Pair<String, Map<String, String>>>()
-        val telemetry = AppTelemetry(isEnabled = { true }) { event, properties -> events += event to properties }
+        val telemetry = AppTelemetry(settings) { event, properties -> events += event to properties }
 
         telemetry.appStarted()
         telemetry.waterUnlockResult(AppTelemetry.WaterUnlockResult.UNCONFIRMED)
@@ -28,17 +79,16 @@ class AppTelemetryTest {
     }
 
     @Test fun telemetryFailureDoesNotInterruptAppActions() {
-        val telemetry = AppTelemetry(isEnabled = { true }) { _, _ -> throw IllegalStateException("SDK unavailable") }
+        val telemetry = AppTelemetry(settings) { _, _ -> throw IllegalStateException("SDK unavailable") }
         telemetry.waterUnlockResult(AppTelemetry.WaterUnlockResult.SUCCESS)
     }
 
     @Test fun disablingTelemetryDropsAllEventsUntilReenabled() {
-        var enabled = true
         val events = mutableListOf<String>()
-        val telemetry = AppTelemetry(isEnabled = { enabled }) { event, _ -> events += event }
+        val telemetry = AppTelemetry(settings) { event, _ -> events += event }
 
         telemetry.appStarted()
-        enabled = false
+        settings.enabled = false
         telemetry.appStarted()
         telemetry.waterUnlockResult(AppTelemetry.WaterUnlockResult.FAILED)
         telemetry.waterDeviceAdded(AppTelemetry.AddMethod.MANUAL, success = true)
@@ -46,7 +96,7 @@ class AppTelemetryTest {
         telemetry.doorUnlockResult(AppTelemetry.DoorMode.VOC, AppTelemetry.DoorSource.LIST, success = false)
         assertEquals(listOf("app_started"), events)
 
-        enabled = true
+        settings.enabled = true
         telemetry.waterSortChanged(WaterDeviceSortMode.CUSTOM)
         assertEquals(listOf("app_started", "water_sort_mode_changed"), events)
     }

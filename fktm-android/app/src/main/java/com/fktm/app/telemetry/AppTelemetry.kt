@@ -3,10 +3,12 @@ package com.fktm.app.telemetry
 import com.aptabase.Aptabase
 import com.fktm.app.FktmApp
 import com.fktm.app.water.WaterDeviceSortMode
+import java.time.LocalDate
 
 /** The event schema accepts only fixed values, so device and account data stay in app code. */
 internal class AppTelemetry(
-    private val isEnabled: () -> Boolean,
+    private val settings: TelemetryPreferences,
+    private val today: () -> LocalDate = { LocalDate.now() },
     private val send: (String, Map<String, String>) -> Unit,
 ) {
     enum class WaterUnlockResult { SUCCESS, FAILED, UNCONFIRMED }
@@ -14,7 +16,13 @@ internal class AppTelemetry(
     enum class DoorMode { VOC, MV }
     enum class DoorSource { LIST, SHORTCUT }
 
-    fun appStarted() = track("app_started")
+    @Synchronized
+    fun appStarted() = whenEnabled {
+        val date = today().toString()
+        if (settings.lastAppStartDate == date) return@whenEnabled
+        send("app_started", emptyMap())
+        settings.lastAppStartDate = date
+    }
 
     fun waterUnlockResult(result: WaterUnlockResult) = track("water_unlock", "result" to result.name.lowercase())
 
@@ -38,17 +46,23 @@ internal class AppTelemetry(
         track("door_unlock", "mode" to mode.name.lowercase(), "source" to source.name.lowercase(), "result" to result)
     }
 
-    private fun track(event: String, vararg properties: Pair<String, String>) {
+    private fun track(event: String, vararg properties: Pair<String, String>) = whenEnabled {
+        send(event, properties.toMap())
+    }
+
+    private inline fun whenEnabled(action: () -> Unit) {
         try {
-            if (isEnabled()) send(event, properties.toMap())
+            if (settings.enabled) action()
         } catch (_: Exception) {
             // A telemetry failure must not interrupt an app action.
         }
     }
 
     companion object {
-        val instance = AppTelemetry(isEnabled = { FktmApp.instance.telemetrySettings.enabled }) { event, properties ->
-            Aptabase.instance.trackEvent(event, properties)
+        val instance by lazy {
+            AppTelemetry(FktmApp.instance.telemetrySettings) { event, properties ->
+                Aptabase.instance.trackEvent(event, properties)
+            }
         }
     }
 }
