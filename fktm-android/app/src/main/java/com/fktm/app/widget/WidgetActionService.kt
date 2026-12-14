@@ -28,12 +28,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 class WidgetActionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val models = ViewModelStore()
     private val actions = mutableSetOf<WidgetAction>()
+    private var pendingResets = 0
     private var latestStartId = 0
     private val modelProvider by lazy {
         ViewModelProvider(models, ViewModelProvider.AndroidViewModelFactory.getInstance(application))
@@ -41,7 +43,7 @@ class WidgetActionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestStartId = startId
-        if (actions.isEmpty()) {
+        if (pendingResets == 0) {
             try {
                 startOperationForeground()
             } catch (e: RuntimeException) {
@@ -55,7 +57,7 @@ class WidgetActionService : Service() {
         val action = WidgetAction.fromIntent(intent?.action)
         val target = if (intent != null && action != null) WidgetCards.resolveTarget(this, intent, action) else null
         if (target == null || action == null || intent == null) {
-            if (actions.isEmpty()) stopSelf(startId)
+            if (actions.isEmpty() && pendingResets == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
         if (!actions.add(action)) {
@@ -64,23 +66,50 @@ class WidgetActionService : Service() {
         }
 
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val token = intent.data!!.lastPathSegment!! // resolveTarget 已验证绑定
         scope.launch {
+            val feedback = WidgetCards.feedback
+            var entry = feedback.show(widgetId, action, token, getString(R.string.widget_processing))
+            pendingResets++
             try {
-                toast(when (action) {
-                    WidgetAction.DOOR -> unlockDoor(target, widgetId)
-                    WidgetAction.WATER -> unlockWater(target, widgetId)
-                })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Widget action failed", e)
-                toast(getString(R.string.widget_action_failed))
+                refresh(widgetId)
+                val message = try {
+                    when (action) {
+                        WidgetAction.DOOR -> unlockDoor(target, widgetId)
+                        WidgetAction.WATER -> unlockWater(target, widgetId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Widget action failed", e)
+                    getString(R.string.widget_action_failed)
+                } finally {
+                    actions.remove(action)
+                }
+                toast(message)
+                val caption = when (message) {
+                    getString(R.string.widget_action_press_water) -> getString(R.string.widget_water_ready)
+                    getString(R.string.widget_action_door_sent) -> getString(R.string.widget_door_sent)
+                    getString(R.string.widget_action_door_open) -> message
+                    getString(R.string.widget_action_bluetooth_off) -> message
+                    getString(R.string.widget_action_check_door), getString(R.string.widget_action_check_water) ->
+                        getString(R.string.widget_unconfirmed)
+                    else -> getString(R.string.widget_failed)
+                }
+                entry = feedback.show(widgetId, action, token, caption)
+                refresh(widgetId)
+                delay(3_000)
             } finally {
-                actions.remove(action)
-                if (actions.isEmpty()) stopSelf(latestStartId)
+                if (feedback.clear(entry)) refresh(widgetId)
+                if (--pendingResets == 0) stopSelf(latestStartId)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun refresh(id: Int) {
+        runCatching { WidgetCards.update(this, AppWidgetManager.getInstance(this), id) }
+            .onFailure { Log.w(TAG, "Widget refresh failed", it) }
     }
 
     private suspend fun unlockDoor(address: String, widgetId: Int): String {

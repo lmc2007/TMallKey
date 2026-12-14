@@ -26,7 +26,10 @@ object WaterDevices {
         val name: String,
         val location: String,
         val lastUsedAt: Long,
-    )
+        val alias: String = "",
+    ) {
+        val displayName: String get() = alias.ifBlank { name }
+    }
 
     fun list(context: Context): List<Saved> {
         val devices = readDevices(context)
@@ -78,6 +81,7 @@ object WaterDevices {
                     name = o.optString("name").ifBlank { "饮水机" },
                     location = o.optString("location"),
                     lastUsedAt = o.optLong("lastUsedAt"),
+                    alias = o.optString("alias"),
                 )
             }.distinctBy { it.resNo }.take(WaterDeviceOrder.MAX_DEVICES)
         }.getOrElse { emptyList() }
@@ -98,6 +102,7 @@ object WaterDevices {
                 device.address.ifBlank { null },
             ).joinToString(" · ").ifBlank { old?.location.orEmpty() },
             lastUsedAt = old?.lastUsedAt ?: 0L,
+            alias = old?.alias.orEmpty(),
         )
         if (idx >= 0) list[idx] = entry else list.add(entry)
         save(context, list)
@@ -123,6 +128,7 @@ object WaterDevices {
                     put("resNo", d.resNo)
                     put("deviceId", d.deviceId)
                     put("name", d.name)
+                    put("alias", d.alias)
                     put("location", d.location)
                     put("lastUsedAt", d.lastUsedAt)
                 }
@@ -159,8 +165,11 @@ internal object WaterDeviceOrder {
     fun applyEdits(
         current: List<WaterDevices.Saved>, original: Set<String>, kept: List<WaterDevices.Saved>,
     ): List<WaterDevices.Saved> {
-        val retained = kept.map { it.resNo }.toSet()
-        return current.filter { it.resNo !in original || it.resNo in retained }
+        val retained = kept.associateBy { it.resNo }
+        return current.mapNotNull { device ->
+            if (device.resNo !in original) device
+            else retained[device.resNo]?.let { device.copy(alias = it.alias.trim().take(32)) }
+        }
     }
 
     fun canRemember(devices: List<WaterDevices.Saved>, resNo: String): Boolean =

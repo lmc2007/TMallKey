@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.TorchState
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -71,6 +73,8 @@ fun QrScannerScreen(
     val executor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember { PreviewView(context) }
 
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var torchOn by remember { mutableStateOf(false) }
     var cameraFailed by remember { mutableStateOf(false) }
     DisposableEffect(granted, lifecycleOwner) {
         if (!granted) return@DisposableEffect onDispose { }
@@ -108,7 +112,7 @@ fun QrScannerScreen(
             }
             runCatching {
                 provider.unbindAll()
-                provider.bindToLifecycle(
+                camera = provider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
@@ -119,10 +123,19 @@ fun QrScannerScreen(
 
         onDispose {
             disposed.set(true)
+            camera?.cameraControl?.enableTorch(false)
+            camera = null
             runCatching {
                 if (future.isDone) future.get().unbindAll()
             }
         }
+    }
+
+    DisposableEffect(camera, lifecycleOwner) {
+        val state = camera?.cameraInfo?.torchState
+        val observer = androidx.lifecycle.Observer<Int> { torchOn = it == TorchState.ON }
+        state?.observe(lifecycleOwner, observer)
+        onDispose { state?.removeObserver(observer) }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -149,6 +162,12 @@ fun QrScannerScreen(
             fontWeight = FontWeight.Medium,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
         )
+        camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.let { active ->
+            Button(
+                onClick = { active.cameraControl.enableTorch(!torchOn) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+            ) { Text(if (torchOn) "关闭手电筒" else "打开手电筒") }
+        }
         Button(
             onClick = onClose,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp),

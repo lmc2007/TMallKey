@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,6 +68,8 @@ class WidgetConfigActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     var doorId by rememberSaveable { mutableStateOf(door?.id) }
                     var waterId by rememberSaveable { mutableStateOf(water?.id) }
+                    var doorLabel by rememberSaveable { mutableStateOf(current?.doorLabel.orEmpty()) }
+                    var waterLabel by rememberSaveable { mutableStateOf(current?.waterLabel.orEmpty()) }
                     Column(
                         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -83,11 +86,20 @@ class WidgetConfigActivity : ComponentActivity() {
                         if (hasWater && waterFirst) waterSection()
                         doorSection()
                         if (hasWater && !waterFirst) waterSection()
+                        if (doorId != null) OutlinedTextField(
+                            value = doorLabel, onValueChange = { doorLabel = it.take(20) }, singleLine = true,
+                            label = { Text(stringResource(R.string.widget_door_alias)) }, modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (hasWater && waterId != null) OutlinedTextField(
+                            value = waterLabel, onValueChange = { waterLabel = it.take(20) }, singleLine = true,
+                            label = { Text(stringResource(R.string.widget_water_alias)) }, modifier = Modifier.fillMaxWidth(),
+                        )
                         Button(
                             onClick = {
                                 save(
                                     doorId?.takeIf { id -> doors.any { it.id == id } },
                                     waterId?.takeIf { id -> hasWater && waters.any { it.id == id } },
+                                    doorLabel, waterLabel,
                                 )
                             },
                             enabled = (doors.isEmpty() || doors.any { it.id == doorId }) &&
@@ -114,7 +126,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 val detail = listOf(device.location, device.resNo)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
-                Option(device.resNo, device.name, detail)
+                Option(device.resNo, device.displayName, detail)
             }
         }
     }
@@ -124,12 +136,12 @@ class WidgetConfigActivity : ComponentActivity() {
         startActivity(Intent(this, MainActivity::class.java).setAction(action))
     }
 
-    private fun save(door: String?, water: String?): Boolean {
+    private fun save(door: String?, water: String?, doorLabel: String = "", waterLabel: String = ""): Boolean {
         if (WidgetCards.hasWater(this, manager, widgetId) == null) {
             finish()
             return false
         }
-        if (!WidgetCards.bind(this, widgetId, door, water)) {
+        if (!WidgetCards.bind(this, widgetId, door, water, doorLabel, waterLabel)) {
             Toast.makeText(this, R.string.widget_config_failed, Toast.LENGTH_SHORT).show()
             return false
         }
