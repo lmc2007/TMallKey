@@ -18,8 +18,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import com.fktm.app.update.UpdateCheckResult
 import com.fktm.app.ui.UpdatePromptDialog
 import com.fktm.app.ui.AboutScreen
@@ -57,6 +55,7 @@ private enum class MainTab(val index: Int) { DOOR_LOCKS(0), WATER(1), ABOUT(2) }
 class MainActivity : ComponentActivity() {
 
     private val vm: UnlockViewModel by viewModels()
+    private val launchUpdate by viewModels<com.fktm.app.update.LaunchUpdateCheck>()
     private val waterVm: WaterViewModel by viewModels()
     private var pendingUnlock: Intent? = null
     private var widgetWaterLaunch by mutableIntStateOf(0)
@@ -102,9 +101,7 @@ class MainActivity : ComponentActivity() {
                 // 用户点「稍后」本次进程内不再打扰。失败静默 —— 检查更新不该挡住开锁。
                 // 放在 Activity 这一层而不是「关于」页，是为了不进关于页也能收到提示。
                 LaunchedEffect(Unit) {
-                    val r = withContext(Dispatchers.IO) {
-                        runCatching { repo.checkForUpdate() }.getOrNull()
-                    }
+                    val r = launchUpdate.await(repo)
                     if (r is UpdateCheckResult.UpdateAvailable) release = r.release
                 }
 

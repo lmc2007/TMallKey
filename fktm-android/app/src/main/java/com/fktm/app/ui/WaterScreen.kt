@@ -106,9 +106,7 @@ fun WaterScreen(vm: WaterViewModel) {
             devices = state.devices,
             custom = state.sortMode == WaterDeviceSortMode.CUSTOM,
             onSave = { kept ->
-                val keptIds = kept.map { it.resNo }
-                state.devices.filterNot { it.resNo in keptIds }.forEach { vm.removeDevice(context, it.resNo) }
-                if (state.sortMode == WaterDeviceSortMode.CUSTOM) vm.saveCustomOrder(context, keptIds)
+                vm.saveDevices(context, kept)
                 panel = null
             },
             onClose = { panel = null },

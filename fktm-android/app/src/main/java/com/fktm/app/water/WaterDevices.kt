@@ -48,9 +48,13 @@ object WaterDevices {
         editor.apply()
     }
 
-    fun saveCustomOrder(context: Context, resNos: List<String>) {
-        val ids = WaterDeviceOrder.customIds(readDevices(context), resNos)
-        prefs(context).edit().putString(CUSTOM_ORDER, JSONArray(ids).toString()).apply()
+    fun applyEdits(context: Context, original: Set<String>, kept: List<Saved>) {
+        val current = readDevices(context)
+        val updated = WaterDeviceOrder.applyEdits(current, original, kept)
+        val custom = sortMode(context) == WaterDeviceSortMode.CUSTOM
+        val order = if (custom) kept.map { it.resNo } else readCustomOrder(context)
+        save(context, updated, order)
+        if (updated != current) WidgetCards.requestRefresh(context)
     }
 
     private fun readCustomOrder(context: Context): List<String>? {
@@ -111,12 +115,7 @@ object WaterDevices {
         save(context, list)
     }
 
-    fun remove(context: Context, resNo: String) {
-        save(context, readDevices(context).filterNot { it.resNo == resNo })
-        WidgetCards.requestRefresh(context)
-    }
-
-    private fun save(context: Context, list: List<Saved>) {
+    private fun save(context: Context, list: List<Saved>, order: List<String>? = readCustomOrder(context)) {
         val arr = JSONArray()
         list.forEach { d ->
             arr.put(
@@ -130,7 +129,7 @@ object WaterDevices {
             )
         }
         val editor = prefs(context).edit().putString(KEY, arr.toString())
-        readCustomOrder(context)?.let { ids ->
+        order?.let { ids ->
             editor.putString(CUSTOM_ORDER, JSONArray(WaterDeviceOrder.customIds(list, ids)).toString())
         }
         editor.apply()
@@ -154,6 +153,14 @@ internal object WaterDeviceOrder {
     fun customIds(devices: List<WaterDevices.Saved>, preferred: List<String>): List<String> {
         val existing = devices.map { it.resNo }.toSet()
         return (preferred.filter { it in existing } + existing).distinct()
+    }
+
+    // 基于保存时的最新列表修改，保留小组件在编辑期间写入的使用时间。
+    fun applyEdits(
+        current: List<WaterDevices.Saved>, original: Set<String>, kept: List<WaterDevices.Saved>,
+    ): List<WaterDevices.Saved> {
+        val retained = kept.map { it.resNo }.toSet()
+        return current.filter { it.resNo !in original || it.resNo in retained }
     }
 
     fun canRemember(devices: List<WaterDevices.Saved>, resNo: String): Boolean =

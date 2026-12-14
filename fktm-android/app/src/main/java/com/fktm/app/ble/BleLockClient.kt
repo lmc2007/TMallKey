@@ -28,6 +28,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,9 +102,14 @@ class BleLockClient(private val appContext: Context) {
     val isReady: Boolean
         get() = connected && gatt != null && writeChar != null && notifyChar != null
 
-    /** 是否正在建连（UI 用来显示「预连接中…」）。 */
-    val isConnecting: Boolean
-        get() = connecting
+    data class ConnectionStatus(val ready: Boolean, val connecting: Boolean)
+    private val status = MutableStateFlow(ConnectionStatus(false, false))
+    val connectionStatus = status.asStateFlow()
+
+    @Synchronized
+    private fun publishStatus() {
+        status.value = ConnectionStatus(isReady, connecting)
+    }
 
     /** 当前连接的目标地址（null = 未连接）。 */
     val readyAddress: String?
@@ -385,12 +392,14 @@ class BleLockClient(private val appContext: Context) {
             if (isReady) note("existing connection is for ${currentAddress}, reconnecting")
             close()
             connecting = true
+            publishStatus()
             connect(address, connectTimeoutMs, scanTimeoutMs)
         } catch (e: CancellationException) {
             close()
             throw e
         } finally {
             connecting = false
+            publishStatus()
         }
     }
 
@@ -421,6 +430,7 @@ class BleLockClient(private val appContext: Context) {
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
                         connected = false
+                        publishStatus()
                         note("disconnected (status=$status)")
                         if (!done.isCompleted) done.complete(false)
                     }
@@ -707,6 +717,7 @@ class BleLockClient(private val appContext: Context) {
             writeChar = null
             notifyChar = null
             connected = false
+            publishStatus()
             currentAddress = null
             rxBuf.reset()
             note("closed")
