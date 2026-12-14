@@ -2,9 +2,18 @@
   "channel": "stable",
   "versionName": "2.1.15",
   "versionCode": 26,
-  "isReady": false,
+  "isReady": true,
   "releaseNotes": "run widget actions without opening the app",
-  "assets": [],
+  "releaseUrl": "https://github.com/lmc2007/TMallKey/releases/tag/v2.1.15",
+  "assets": [
+    {
+      "type": "universal-apk",
+      "platform": "android",
+      "url": "https://github.com/lmc2007/TMallKey/releases/download/v2.1.15/TMKey-2.1.15.apk",
+      "sha256": "c205e1ede2cf2b4731a7437bb3cf2f8a7d069a09497bf95aa27db07aeb7da64e",
+      "size": 2490364
+    }
+  ],
   "changelogs": {
     "1": "# v1.0.0\n\n- 新增「检查更新」：6 个 GitHub 加速镜像 + 直连兜底，逐个回退；已挂的镜像下次自动排到队尾。\n- 新增陈旧镜像守卫：某个镜像返回的版本不比当前新时，继续扫其余源，而不是草率地报「已是最新」。\n- 新增应用内下载与安装：APK 落 `cache/updates/`，校验 ZIP 魔数与 sha256，同签名覆盖安装。\n- 更新日志随清单就近拉取（`update/changelogs/{versionCode}.changelog`）。\n- 说明：开锁全程依旧不联网，仅「检查更新」这一步需要网络。",
     "2": "# v1.0.1\n\n新增：\n- 应用内检查更新与下载安装\n\n更改：\n- README 补齐 MIT 许可证与 clone 指引\n\n其他：\n- 两阶段发布流水线（对标 yamibo-app）\n- Update README.md\n- 天猫校园宿舍 BLE 门禁「一点即开」独立 App\n- Initial commit",
@@ -30,6 +39,7 @@
     "22": "# v2.1.11\n\n修复:\nfix(android): warn about sharing campus sessions\nfix(lspatch): 适配天猫校园 5.8，模块升到 1.1\n\n新增:\nfeat(android): optionally back up campus sessions\n\n其他:\nGPT不给逆向,还得是大肥鱼",
     "23": "# v2.1.12\n\nv2.1.11\n\n修复:\nfix(android): warn about sharing campus sessions\nfix(lspatch): 适配天猫校园 5.8，模块升到 1.1\n\n新增:\nfeat(android): optionally back up campus sessions\n\n其他:\nGPT不给逆向,还得是大肥鱼",
     "24": "# v2.1.13\n\n新增：\n- 可选导出账号登录态\n\n修复：\n- 更新修补后的校园 APK 下载链接\n- 适配天猫校园 5.8，模块升级至 1.1\n\n其他：\n- 发版流水线适配 5.8 补丁包，并增加产物校验",
-    "25": "# v2.1.14\n\n# v2.1.14\n\n新增：\n- 接水/开锁 桌面小组件"
+    "25": "# v2.1.14\n\n# v2.1.14\n\n新增：\n- 接水/开锁 桌面小组件",
+    "26": "# v2.1.15\n\n新增：\n- run widget actions without opening the app\n\n其他：\n- 将 Aptabase 启动事件限制为每个本地自然日上报一次\n- 添加后台下载通知、更新缓存清理和脱敏诊断导出\n- 增加桌面组件状态和别名，支持饮水机备注、拖拽排序与扫码补光\n- 合并更新检查与设备保存，减少扫码分配和首页轮询\n- 统一管理更新下载与取消，校验临时文件后再替换安装包\n- 移除忽略此版本功能，统一启动与手动更新检查\n- Update README.md"
   }
 }
