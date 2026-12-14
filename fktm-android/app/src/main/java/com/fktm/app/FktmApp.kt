@@ -31,7 +31,7 @@ class FktmApp : Application() {
      */
     val bleClient: BleLockClient by lazy { BleLockClient(this) }
 
-    /** 更新相关的偏好设置（启动阈值 / 忽略版本 / 首选镜像 / 下载方式）。 */
+    /** 更新相关的偏好设置（首选镜像 / 下载方式）。 */
     val updateSettings: UpdateSettings by lazy { UpdateSettings(this) }
 
     /** 更新检查与下载安装。全进程单例，保证下载状态只有一份。 */

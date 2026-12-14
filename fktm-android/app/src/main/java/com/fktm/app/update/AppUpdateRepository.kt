@@ -20,7 +20,7 @@ import java.net.URL
  *  2. 逐个尝试，网络错 / 非 2xx / JSON 解析失败 → 记 error 换下一个源；
  *  3. **陈旧镜像守卫**：`versionCode ≤ 当前` 时不采信，继续扫剩余源，
  *     而不是草率地报「已是最新」；
- *  4. 命中 `versionCode > 当前` 且未被忽略 → 立刻返回可更新；
+ *  4. 命中 `versionCode > 当前` → 立刻返回可更新；
  *  5. 全部扫完仍无更新，才返回 UpToDate / Preparing / Failed。
  */
 class AppUpdateRepository(
@@ -49,14 +49,7 @@ class AppUpdateRepository(
 
     // ---------------------------------------------------------------- 检查更新
 
-    /**
-     * 检查更新。
-     *
-     * @param force 用户手动点「检查更新」时为 true —— 会绕过「忽略此版本」。
-     */
-    suspend fun checkForUpdate(force: Boolean = false): UpdateCheckResult {
-        settings.lastCheckAt = System.currentTimeMillis()
-
+    suspend fun checkForUpdate(): UpdateCheckResult {
         val start = settings.preferredSourceIndex.coerceIn(0, (sources.size - 1).coerceAtLeast(0))
         val ordered = sources.drop(start) + sources.take(start)
 
@@ -65,7 +58,6 @@ class AppUpdateRepository(
         var firstSuccessful: UpdateSource? = null
         var preparing: UpdateCheckResult.Preparing? = null
         var preparingIndex: Int? = null
-        var ignored: UpdateRelease? = null
 
         for (source in ordered) {
             val manifest = try {
@@ -98,30 +90,17 @@ class AppUpdateRepository(
 
             val release = manifest.toRelease(source, currentVersionCode)
 
-            when {
-                // 陈旧镜像：这个源的版本不比当前新，不能据此断定「已是最新」，继续扫
-                release.versionCode <= currentVersionCode -> {
-                    Log.d(TAG, "源已过期，继续扫 source=${source.name} version=${release.versionCode}")
-                }
-
-                !force && settings.ignoredVersionCode == release.versionCode -> {
-                    if (ignored == null) ignored = release
-                }
-
-                else -> {
-                    settings.preferredSourceIndex = sources.indexOf(source).coerceAtLeast(0)
-                    return UpdateCheckResult.UpdateAvailable(release)
-                }
+            if (release.versionCode <= currentVersionCode) {
+                Log.d(TAG, "源已过期，继续扫 source=${source.name} version=${release.versionCode}")
+                continue
             }
+            settings.preferredSourceIndex = sources.indexOf(source).coerceAtLeast(0)
+            return UpdateCheckResult.UpdateAvailable(release)
         }
 
         preparing?.let {
             preparingIndex?.let { index -> settings.preferredSourceIndex = index }
             return it
-        }
-        ignored?.let {
-            settings.preferredSourceIndex = sources.indexOf(it.source).coerceAtLeast(0)
-            return UpdateCheckResult.Ignored(it)
         }
         if (sawManifest) {
             firstSuccessful?.let { source ->
@@ -193,11 +172,6 @@ class AppUpdateRepository(
     fun cancelDownload() {
         installer.cancelDownload()
         _downloadState.value = UpdateDownloadState.Idle
-    }
-
-    /** 用户选择「忽略此版本」——记录 versionCode，之后自动检查会跳过它。 */
-    fun ignoreRelease(release: UpdateRelease) {
-        settings.ignoredVersionCode = release.versionCode
     }
 
     /** 打开发布页（浏览器）。 */
