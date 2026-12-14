@@ -27,7 +27,7 @@ import com.fktm.app.update.UpdateRelease
 /**
  * 启动时发现新版本的弹窗。
  *
- * 只在**第一次**弹（用户点过「稍后」本次进程内不再打扰），
+ * 只在**第一次**弹（用户点过「稍后」本次进程内不再打扰）。
  *
  * 下载状态跟着 [UpdateDownloadState] 走：
  * 空闲 → 显示「稍后 / 立即更新」；下载中 → 进度条 + 「取消」；失败 → 错误原因。
@@ -109,7 +109,9 @@ fun UpdatePromptDialog(
         },
         confirmButton = {
             if (running != null) {
-                TextButton(onClick = onCancelDownload) { Text("取消下载") }
+                TextButton(onClick = onCancelDownload, enabled = !running.cancelling) {
+                    Text(if (running.cancelling) "正在取消…" else "取消下载")
+                }
             } else {
                 TextButton(onClick = onUpdate) { Text("立即更新") }
             }

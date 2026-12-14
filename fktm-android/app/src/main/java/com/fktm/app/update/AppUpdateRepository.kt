@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import java.io.IOException
@@ -44,8 +44,9 @@ class AppUpdateRepository(
 
     val sources: List<UpdateSource> = UpdateSources.all
 
-    private val _downloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
-    val downloadState: StateFlow<UpdateDownloadState> = _downloadState
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val downloads = UpdateDownloads(scope, installer::downloadAndInstall)
+    val downloadState = downloads.state
 
     // ---------------------------------------------------------------- 检查更新
 
@@ -154,25 +155,11 @@ class AppUpdateRepository(
 
     // ---------------------------------------------------------------- 下载安装
 
-    suspend fun downloadAndInstall(release: UpdateRelease): UpdateDownloadState {
-        if (release.asset == null) {
-            val failed = UpdateDownloadState.Failed(release, "该版本没有提供可安装的 APK")
-            _downloadState.value = failed
-            return failed
-        }
-        _downloadState.value = UpdateDownloadState.Running(release, 0L, release.asset.size)
-        val result = installer.downloadAndInstall(release) { downloaded, total ->
-            _downloadState.value =
-                UpdateDownloadState.Running(release, downloaded, total ?: release.asset.size)
-        }
-        _downloadState.value = result
-        return result
+    fun downloadAndInstall(release: UpdateRelease) {
+        if (release.asset == null) openReleasePage(release) else downloads.start(release)
     }
 
-    fun cancelDownload() {
-        installer.cancelDownload()
-        _downloadState.value = UpdateDownloadState.Idle
-    }
+    fun cancelDownload() = downloads.cancel()
 
     /** 打开发布页（浏览器）。 */
     fun openReleasePage(release: UpdateRelease) {
