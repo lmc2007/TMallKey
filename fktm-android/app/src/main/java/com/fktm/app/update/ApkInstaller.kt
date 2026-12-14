@@ -8,6 +8,10 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import java.io.File
@@ -31,16 +35,9 @@ class ApkInstaller(
     private val context: Context,
     private val settings: UpdateSettings,
 ) {
-    @Volatile
-    private var canceled = false
-
     val isInstallPermissionGranted: Boolean
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                 context.packageManager.canRequestPackageInstalls()
-
-    fun cancelDownload() {
-        canceled = true
-    }
 
     fun openUrl(url: String) {
         runCatching {
@@ -57,13 +54,13 @@ class ApkInstaller(
         val asset = release.asset
             ?: return@withContext UpdateDownloadState.Failed(release, "该版本没有提供可安装的 APK")
 
-        canceled = false
+        val task = coroutineContext.job
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apkFile = File(dir, "tmkey-${release.versionName}.apk")
 
         // 已经下过且校验通过 —— 直接进安装流程
         if (apkFile.isValidCachedApk(asset)) {
-            return@withContext requestInstall(apkFile, release)
+            return@withContext withContext(Dispatchers.Main.immediate) { requestInstall(apkFile, release) }
         }
 
         val urls = resolveDownloadUrls(asset.url, settings.downloadMode)
@@ -71,39 +68,35 @@ class ApkInstaller(
             return@withContext UpdateDownloadState.Failed(release, "APK 地址为空")
         }
 
-        var lastError: Throwable? = null
+        var lastError: Exception? = null
         for (url in urls) {
-            if (canceled) {
-                lastError = CancellationException()
-                break
+            task.ensureActive()
+            try {
+                runInterruptible {
+                    publishApk(apkFile) { part ->
+                        downloadTo(url, part, asset, task, onProgress)
+                        task.ensureActive()
+                    }
+                }
+                return@withContext withContext(Dispatchers.Main.immediate) { requestInstall(apkFile, release) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                task.ensureActive()
+                lastError = e
+                Log.w(TAG, "下载失败，切换下一个地址 url=$url", e)
             }
-            val attempt = runCatching { downloadTo(url, apkFile, asset, onProgress) }
-            if (attempt.isSuccess) {
-                lastError = null
-                break
-            }
-            lastError = attempt.exceptionOrNull()
-            apkFile.delete()
-            if (lastError is CancellationException) break
-            Log.w(TAG, "下载失败，切换下一个地址 url=$url", lastError)
         }
-
-        if (lastError != null) {
-            apkFile.delete()
-            val message = if (lastError is CancellationException) "已取消" else lastError.message ?: "下载失败"
-            return@withContext UpdateDownloadState.Failed(release, message)
-        }
-        requestInstall(apkFile, release)
+        UpdateDownloadState.Failed(release, lastError?.message ?: "下载失败")
     }
 
     private fun downloadTo(
         url: String,
         apkFile: File,
         asset: UpdateAsset,
+        task: Job,
         onProgress: (Long, Long?) -> Unit,
     ) {
-        if (apkFile.exists()) apkFile.delete()
-
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MILLIS
             readTimeout = READ_TIMEOUT_MILLIS
@@ -124,7 +117,7 @@ class ApkInstaller(
                     var downloaded = 0L
                     val total = asset.size ?: conn.contentLengthLong.takeIf { it >= 0L }
                     while (true) {
-                        if (canceled) throw CancellationException()
+                        task.ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
@@ -137,6 +130,8 @@ class ApkInstaller(
             conn.disconnect()
         }
 
+        task.ensureActive()
+        if (asset.size != null && asset.size > 0 && apkFile.length() != asset.size) throw IOException("APK 大小不符")
         if (!apkFile.hasApkZipSignature()) throw IOException("下载内容不是合法的 APK/ZIP")
 
         asset.sha256?.takeIf { it.isNotBlank() }?.let { expected ->
@@ -150,7 +145,7 @@ class ApkInstaller(
     private fun File.isValidCachedApk(asset: UpdateAsset): Boolean {
         if (!exists() || !hasApkZipSignature()) return false
         val expected = asset.sha256
-        if (expected.isNullOrBlank()) return true
+        if (expected.isNullOrBlank()) return asset.size != null && length() == asset.size
         return runCatching { sha256().equals(expected, ignoreCase = true) }
             .onFailure { Log.d(TAG, "缓存 APK 校验异常，改为重新下载", it) }
             .getOrDefault(false)

@@ -19,13 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import com.fktm.app.update.UpdateCheckResult
 import com.fktm.app.ui.UpdatePromptDialog
 import com.fktm.app.ui.AboutScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +97,6 @@ class MainActivity : ComponentActivity() {
                 var release by remember { mutableStateOf<com.fktm.app.update.UpdateRelease?>(null) }
                 var promptDismissed by rememberSaveable { mutableStateOf(false) }
                 val downloadState by repo.downloadState.collectAsStateWithLifecycle()
-                val scope = rememberCoroutineScope()
 
                 // 每次启动都查一次更新：有新版就弹窗，
                 // 用户点「稍后」本次进程内不再打扰。失败静默 —— 检查更新不该挡住开锁。
@@ -162,7 +159,7 @@ class MainActivity : ComponentActivity() {
                         release = pending,
                         downloadState = downloadState,
                         onDismiss = { promptDismissed = true },
-                        onUpdate = { scope.launch { repo.downloadAndInstall(pending) } },
+                        onUpdate = { repo.downloadAndInstall(pending) },
                         onCancelDownload = { repo.cancelDownload() },
                     )
                 }

@@ -77,6 +77,7 @@ sealed interface UpdateDownloadState {
         val release: UpdateRelease,
         val downloadedBytes: Long,
         val totalBytes: Long?,
+        val cancelling: Boolean = false,
     ) : UpdateDownloadState
 
     data class Completed(val release: UpdateRelease) : UpdateDownloadState

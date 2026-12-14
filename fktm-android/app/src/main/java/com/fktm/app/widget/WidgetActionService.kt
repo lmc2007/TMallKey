@@ -58,7 +58,10 @@ class WidgetActionService : Service() {
             if (actions.isEmpty()) stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (!actions.add(action)) return START_NOT_STICKY
+        if (!actions.add(action)) {
+            toast(getString(if (action == WidgetAction.DOOR) R.string.widget_action_door_busy else R.string.widget_action_water_busy))
+            return START_NOT_STICKY
+        }
 
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         scope.launch {

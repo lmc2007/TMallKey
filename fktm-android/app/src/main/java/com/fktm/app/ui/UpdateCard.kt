@@ -136,12 +136,12 @@ fun UpdateCard(repo: AppUpdateRepository, settings: UpdateSettings) {
                 ReleaseSection(
                     release = release,
                     downloadState = downloadState,
-                    onDownload = { scope.launch { repo.downloadAndInstall(release) } },
+                    onDownload = { repo.downloadAndInstall(release) },
                     onCancel = { repo.cancelDownload() },
                     onOpenPage = { repo.openReleasePage(release) },
                 )
             } else {
-                DownloadStatusOnly(downloadState)
+                DownloadStatusOnly(downloadState, repo::cancelDownload)
             }
 
             if (showSettings) {
@@ -196,8 +196,8 @@ private fun ReleaseSection(
             fontSize = 11.sp,
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-            Text("取消下载", fontSize = 12.sp)
+        OutlinedButton(onClick = onCancel, enabled = !active.cancelling, modifier = Modifier.fillMaxWidth()) {
+            Text(if (active.cancelling) "正在取消…" else "取消下载", fontSize = 12.sp)
         }
         return
     }
@@ -246,7 +246,7 @@ private fun ReleaseSection(
 }
 
 @Composable
-private fun DownloadStatusOnly(downloadState: UpdateDownloadState) {
+private fun DownloadStatusOnly(downloadState: UpdateDownloadState, cancel: () -> Unit) {
     val running = downloadState as? UpdateDownloadState.Running ?: return
     val total = running.totalBytes
     val fraction = if (total != null && total > 0) {
@@ -257,6 +257,9 @@ private fun DownloadStatusOnly(downloadState: UpdateDownloadState) {
     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(6.dp))
     Text("下载中 ${formatBytes(running.downloadedBytes)}", fontSize = 11.sp)
+    OutlinedButton(onClick = cancel, enabled = !running.cancelling) {
+        Text(if (running.cancelling) "正在取消…" else "取消下载")
+    }
 }
 
 @Composable
