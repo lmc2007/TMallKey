@@ -3,7 +3,10 @@
 把**天猫校园**（`com.tmall.campus.and`）已登录的 cookie 同步给「快开门」（`com.fktm.app`），
 **全程免 root**。
 
-## 实测结论（2026-10-21，OPPO PKR110 / Android 16 / KernelSU）
+## 实测结论（v0.8 真机基线，2026-10-21，OPPO PKR110 / Android 16 / KernelSU）
+
+> 本节与下方「5.8.6 真机实测」记录的是 **LSPatch v0.8** 的历史基线。
+> 当前发布流水线已固定 **v1.2-492（canary）**，版本差异与回归范围见下方「v1.2-492 回归」。
 
 - LSPatch 打包的天猫校园**能正常打开和登录** —— 前提是用 **JingMatrix/LSPatch v0.8** 且带
   `-l 2`（签名伪装等级 2，把原版签名内嵌进补丁包，SDK 查签名时喂回原值）。
@@ -118,10 +121,10 @@ tools/build-lspatched-apk.sh TmallCampus_5.8.0_Original.apk
 ```
 
 脚本会检查 `lspatch.jar` 的 sha256、自动用仓库里的 `tools/jdk21`、按 `-l 2 --force` 打包，
-再把 LSPatch 的 `xxx-439-lspatched.apk` 改回规范名。等价的手工命令：
+再把 LSPatch 的 `xxx-492-lspatched.apk` 改回规范名。等价的手工命令：
 
 ```bash
-java -Xmx4g -jar tools/lspatch-v0.8.jar TmallCampus_5.8.0_Original.apk \
+java -Xmx4g -jar tools/lspatch-v1.2-492.jar TmallCampus_5.8.0_Original.apk \
   -m lspatch-module/dist/tmxy-cookie-dump-1.1.apk -l 2 --force -o out/
 ```
 
@@ -138,7 +141,7 @@ java -Xmx4g -jar tools/lspatch-v0.8.jar TmallCampus_5.8.0_Original.apk \
 它做的事：
 
 1. `lspatch-module` 从源码构建模块 APK（不用手工放 dist/）；
-2. 用**库里那份** `tools/lspatch-v0.8.jar`（sha256 对不上就失败，防止误用官方 v0.6）；
+2. 用**库里那份** `tools/lspatch-v1.2-492.jar`（sha256 对不上就失败，防止 jar 被替换或损坏）；
 3. 取原版天猫校园 APK → `-l 2 --force` 打包；
 4. `python3 .github/scripts/verify-lspatched-apk.py` 把关（见下）；
 5. 以 `tmcampus-<ver>-lspatched.apk` 挂到本次 Release，并在回读校验里确认资产真的存在。
@@ -193,13 +196,23 @@ java -Xmx4g -jar tools/lspatch-v0.8.jar TmallCampus_5.8.0_Original.apk \
 LSPatch 会把它换成自己的 metaloader 存根；存根初始化时要去原 APK 的 dex 里找这个类，
 而首次启动时 `origin.apk` 还没解压完 → `ClassNotFoundException`。第二次启动就有缓存了。
 
-> 想彻底消掉这一次闪退，可以换更新的 **LSPatch v1.2**（`lspatch-v1.2-492.jar`，2026-10），
-> 它重写了 metaloader；但 v1.2 打出来的包必须在真机上重新验证一遍，
-> 所以当前发布物仍用已验证过的 v0.8。
+> **v1.2-492 已更新为流水线固定版本**：它是 JingMatrix/LSPatch 的 canary 预发布，
+> 重写了 metaloader。上面的 v0.8 真机全流程结果不再代表新包；v1.2 目前的回归范围见下节。
+
+### v1.2-492 回归（2026-12-15，MuMu Android 15 x86_64 模拟器）
+
+使用仓库内固定的 `lspatch-v1.2-492.jar`、`-l 2 --force` 和模块 1.1 重新打包，卸载旧包后全新安装：
+
+| 项 | 结果 |
+|---|---|
+| 首次冷启动 | **不再复现 v0.8 的首次闪退**：直接进入隐私弹窗 `CPrivacyDialogActivity`（`Displayed … +3s267ms`），logcat 无 `FATAL EXCEPTION` |
+| 模块装载 | 主进程日志出现 `hooked app initialized`、`VectorLegacyBridge: Loading legacy module com.fktm.tmxydump` 和 `Modules initialized` |
+| 产物校验 | `.github/scripts/verify-lspatched-apk.py` 全部通过：`sigBypassLevel = 2`、内嵌原包/模块一致、包名与版本未改、证书指纹仍为 `c081890c…` |
+| 真机端到端 | **尚未验证**：登录、cookie 同步、门锁抓取与开锁仍须在真机上补测 |
 
 ### 使用顺序（很关键）
 
-1. 装补丁版 → 打开（**若闪退，再点一次图标**）→ 手机号登录；
+1. 装补丁版 → 打开 → 手机号登录（v1.2-492 模拟器冷启动已不再闪退；真机若仍遇到可再点一次图标）；
 2. 进「智能宿舍 / 门锁」页 → **真的点一次「开锁」**（门开一下就行，钥匙只在点开锁时下发）；
 3. 回到 TMallKey：门锁页会出现这把锁，饮水页会自动带上登录态。
 
@@ -215,10 +228,11 @@ app/build/outputs/apk/release/app-release.apk     # 模块包
 ## 打包命令
 
 ```bash
-# lspatch.jar 从 https://github.com/JingMatrix/LSPatch/releases/download/v0.8/lspatch.jar
-# sha256 = b81094ac3d088849d9781e2678a87562936f8e0d78c4d136a9072dce40f72208
-java -jar lspatch-v0.8.jar 天猫校园_5.0.0.apk   -m app/build/outputs/apk/release/app-release.apk   -l 2 --force -o dist/
-# 注意 -o 会被当作目录，产物是 dist/<原名>-439-lspatched.apk
+# 官方资产：https://github.com/JingMatrix/LSPatch/releases/download/canary-492/lspatch-v1.2-492-release.jar
+# 仓库内文件名：tools/lspatch-v1.2-492.jar
+# sha256 = 576e6ef5a9023b0ab585ef1427a10fd12c15dbb89e1483a6234e821d9163cb41
+java -jar lspatch-v1.2-492.jar 天猫校园_5.0.0.apk   -m app/build/outputs/apk/release/app-release.apk   -l 2 --force -o dist/
+# 注意 -o 会被当作目录，产物是 dist/<原名>-492-lspatched.apk
 ```
 
 安装：`adb push` 到手机后用文件管理器装（`adb install` 装 120MB 包会卡死，用
@@ -248,7 +262,7 @@ java -jar lspatch-v0.8.jar 天猫校园_5.0.0.apk   -m app/build/outputs/apk/rel
 
 ## 风险与边界
 
-- 模块 APK 与补丁包**绑定 LSPatch v0.8（JingMatrix fork）**；官方版没有签名伪装。
+- 模块 APK 与补丁包**绑定 LSPatch v1.2-492（JingMatrix fork，canary）**；官方版没有签名伪装。
 - 天猫校园每次更新都要重新下载原版 APK 重新打包。
 - Socket 端口任何本地 App 都能连，靠共享 token 防误连 —— 不是强加密边界。
 - 重打包仍是修改别人 App，风险自担；出问题卸载后重装原版即可。
