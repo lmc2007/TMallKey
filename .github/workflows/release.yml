@@ -253,8 +253,10 @@ jobs:
       # 落地页与 README 都指向 releases/latest/download/ 下的这个名字。
       #
       # 三条硬约束（都踩过）：
-      #   1. 必须 LSPatch v0.8（JingMatrix fork）+ `-l 2`：官方 v0.6 没有签名伪装选项，
-      #      天猫校园里的阿里安全 SDK 查签名后直接闪退；
+      #   1. 必须用 JingMatrix fork + `-l 2`：官方 v0.6 没有签名伪装选项，
+      #      天猫校园里的阿里安全 SDK 查签名后直接闪退。v0.8 首次冷启动会因
+      #      metaloader 尚未解包原包而闪退一次；现固定 v1.2-492（canary，重写了
+      #      metaloader），已在 Android 15 x86_64 模拟器全新安装验证首次冷启动；
       #   2. 必须用**同一个 LSPatch keystore**（内置）打包：签名指纹变了，老用户就得
       #      卸载重装、登录态全丢。指纹钉在 EXPECTED_LSPATCH_CERT_SHA256 上；
       #   3. 原版 APK 不入库（见 README 免责声明），从 Release 资产取，或用
@@ -269,11 +271,11 @@ jobs:
           TMALL_ORIGINAL_ASSET: tmcampus-5.8.6-original.apk
           # 大版本更新时若手头只有临时链接，用 workflow_dispatch 的输入覆盖
           TMALL_ORIGINAL_URL: ${{ inputs.tmall_original_url }}
-          # LSPatch v0.8（JingMatrix fork）。jar 已入库，下面是它的指纹；
-          # 仓库里没有时才回落到官方 release 下载。
-          LSPATCH_JAR: tools/lspatch-v0.8.jar
-          LSPATCH_SHA256: b81094ac3d088849d9781e2678a87562936f8e0d78c4d136a9072dce40f72208
-          LSPATCH_URL: https://github.com/JingMatrix/LSPatch/releases/download/v0.8/lspatch.jar
+          # LSPatch v1.2-492 canary（JingMatrix fork）。jar 已入库，下面是官方
+          # release 资产的指纹；仓库里没有时才回落到同一资产的下载地址。
+          LSPATCH_JAR: tools/lspatch-v1.2-492.jar
+          LSPATCH_SHA256: 576e6ef5a9023b0ab585ef1427a10fd12c15dbb89e1483a6234e821d9163cb41
+          LSPATCH_URL: https://github.com/JingMatrix/LSPatch/releases/download/canary-492/lspatch-v1.2-492-release.jar
           # LSPatch 内置 keystore 的证书指纹 —— 决定「老用户能否覆盖安装」
           EXPECTED_LSPATCH_CERT_SHA256: c081890cf2a1adf13e56d7b50a4f3d8edb35b7c46d6ccc732dd997b7e433be1d
         run: |
@@ -289,7 +291,7 @@ jobs:
           # 1) LSPatch jar：优先用库里那份，指纹必须对得上
           if [ -f "$LSPATCH_JAR" ]; then
             echo "$LSPATCH_SHA256  $LSPATCH_JAR" | sha256sum -c - \
-              || { echo "::error::$LSPATCH_JAR 指纹不符，可能被换成了官方 v0.6（没有 -l）"; exit 1; }
+              || { echo "::error::$LSPATCH_JAR 指纹不符，jar 可能已损坏或被替换"; exit 1; }
           else
             curl -fL --retry 3 -o lspatch.jar "$LSPATCH_URL"
             echo "$LSPATCH_SHA256  lspatch.jar" | sha256sum -c -
