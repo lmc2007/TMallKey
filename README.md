@@ -194,7 +194,7 @@ TMallKey/
 │   └── dist/                     模块 APK（tmxy-cookie-dump）
 │
 ├── tools/                      打包工具链
-│   ├── lspatch-v0.8.jar          JingMatrix fork（只有它有签名伪装 -l）
+│   ├── lspatch-v1.2-492.jar      JingMatrix fork canary（签名伪装 -l；修复首次冷启动）
 │   └── build-lspatched-apk.sh    一键打天猫校园补丁版
 │
 ├── .github/                    发布流水线
@@ -315,9 +315,10 @@ https://gh-proxy.com/https://github.com/lmc2007/TMallKey/releases/latest/downloa
 打开补丁版天猫校园，用手机号 + 验证码登录（与官方版同一账号），
 进入门锁页，**正常点一次「开锁」**，等门真的打开。
 
-> **第一次启动可能会闪退一次** —— 再点一次图标就好，不是没打成功。
-> 天猫校园自带 `appComponentFactory`，LSPatch 的存根首次启动时还没等到原包解压完。
-> 第二次启动就正常了，之后一直正常。
+> **首次冷启动闪退已在 LSPatch v1.2-492 修复** —— 旧版 v0.8 补丁包第一次启动可能因
+> `appComponentFactory` 尚未解包完成而闪退一次，再点一次图标即可；当前固定版本重写了
+> metaloader，已在 Android 15 x86_64 模拟器全新安装验证可直接进入隐私弹窗。
+> 若真机仍遇到闪退，可再点一次图标，并反馈机型和 Android 版本。
 
 只打开门锁页是不够的：钥匙（`activationKey`）不是列表接口下发的，
 而是点「开锁」时页面通过 `VocLockHelper.unlock(...)` 传给原生层的 ——
