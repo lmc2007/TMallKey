@@ -33,6 +33,9 @@ logcat*.txt
 *.apk
 extracted/
 tools/
+!/tools/
+/tools/*
+!/tools/build-lspatched-apk.sh
 jadx-out*/
 
 #  fkTM 内嵌的 SecurityGuard 原生库与密钥（阿里版权，且需从天猫校园 APK 现场提取）
