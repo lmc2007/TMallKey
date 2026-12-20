@@ -1,0 +1,282 @@
+name: Patch Tmall Campus
+
+# 单独重建「天猫校园补丁版」并替换到最新的 GitHub Release。
+#
+# 与 Release APK 里 Patch 步骤的区别：本流程不构建、不发布 TMKey 主程序，
+# 不建 tag、不改 update/stable.json、也不触发落地页部署 —— 只更新最新正式
+# Release（GitHub Latest，排除 tmall-source 这类 prerelease）上的
+# `tmcampus-<版本>-lspatched.apk` 资产。
+#
+# 适用场景：只改了 lspatch-module、换了 LSPatch / 打包参数，或者天猫校园出了新版
+# 原包，但 TMKey 主程序没有新版本要发 —— 单独跑这一条即可。
+#
+# 流程：
+#   1. 从源码构建 tmxy 模块 APK；
+#   2. 取原版天猫校园 APK（tmall-source Release 的资产，或手填直链）；
+#   3. LSPatch v1.2-492 + `-l 2 --force` 打包，verify-lspatched-apk.py 全量校验；
+#   4. 上传到最新正式 Release，覆盖同名资产；若版本号变了，同一 Release 上旧的
+#      `tmcampus-*-lspatched.apk` 一并删除，避免同时挂着多个补丁版。
+#
+# 硬约束与 release.yml 的 Patch 步骤一致：
+#   1. 必须用 JingMatrix fork + `-l 2`（天猫校园里的阿里安全 SDK 查签名）；
+#   2. 必须用**同一个 LSPatch keystore**（内置）打包：证书指纹变了老用户就得卸载重装；
+#   3. 原版 APK 不入库（见 README 免责声明），从 Release 资产取，或临时给直链。
+#
+# 需要的权限只有 contents: write（上传/删除 Release 资产）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tmall_version:
+        description: "（可选）天猫校园版本号，例如 5.8.6；留空使用仓库默认值"
+        required: false
+        default: ""
+        type: string
+      tmall_original_url:
+        description: "（可选）天猫校园原版 APK 直链；留空则从 TMALL_SOURCE_RELEASE 的资产取"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "只构建并校验，不上传/删除 Release 资产"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  # 与 Release APK / Withdraw 共用同一个并发组：避免和发版同时修改同一个 Release 的资产。
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_BRANCH: main
+  # 与 release.yml 的 Patch 步骤保持一致；换天猫校园版本时两处一起改（或用运行时的
+  # tmall_version 输入临时覆盖）。
+  DEFAULT_TMALL_VERSION: "5.8.6"
+  TMALL_SOURCE_RELEASE: tmall-source
+  # LSPatch v1.2-492 canary（JingMatrix fork）。jar 已入库，下面是官方
+  # release 资产的指纹；仓库里没有时才回落到同一资产的下载地址。
+  LSPATCH_JAR: tools/lspatch-v1.2-492.jar
+  LSPATCH_SHA256: 576e6ef5a9023b0ab585ef1427a10fd12c15dbb89e1483a6234e821d9163cb41
+  LSPATCH_URL: https://github.com/JingMatrix/LSPatch/releases/download/canary-492/lspatch-v1.2-492-release.jar
+  # LSPatch 内置 keystore 的证书指纹 —— 决定「老用户能否覆盖安装」
+  EXPECTED_LSPATCH_CERT_SHA256: c081890cf2a1adf13e56d7b50a4f3d8edb35b7c46d6ccc732dd997b7e433be1d
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure running on release branch
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_NAME}" != "${RELEASE_BRANCH}" ]; then
+            echo "::error::补丁流水线必须在 ${RELEASE_BRANCH} 上运行（当前 ${GITHUB_REF_NAME}），避免用分支代码改动最新 Release。"
+            exit 1
+          fi
+
+      - name: Resolve target release and Tmall version
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TMALL_VERSION: ${{ inputs.tmall_version }}
+        run: |
+          set -euo pipefail
+
+          tmall_version="${INPUT_TMALL_VERSION:-$DEFAULT_TMALL_VERSION}"
+          if ! printf '%s' "$tmall_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::tmall_version 必须是 x.y.z，当前为 '$tmall_version'"
+            exit 1
+          fi
+
+          # GitHub 的 latest 只包含正式 Release，prerelease（例如 tmall-source）会被排除。
+          release_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')" \
+            || { echo "::error::找不到最新的 GitHub Release"; exit 1; }
+          if ! [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::最新 Release 的 tag 是 $release_tag，不像 TMKey 的正式版本（vX.Y.Z），已中止"
+            exit 1
+          fi
+
+          # 再确认这个 Release 上确实挂着主程序 APK，避免误改到别的 Release。
+          release_assets="$(gh release view "$release_tag" --json assets --jq '.assets[].name')"
+          if ! grep -Eq '^TMKey-[0-9]+\.[0-9]+\.[0-9]+\.apk$' <<< "$release_assets"; then
+            echo "::error::Release $release_tag 上没有 TMKey-*.apk 资产，不像 TMKey 的正式 Release，已中止"
+            exit 1
+          fi
+
+          original_asset="tmcampus-${tmall_version}-original.apk"
+          release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${release_tag}"
+          echo "目标 Release：$release_tag（$release_url）"
+          echo "天猫校园版本：$tmall_version（原包资产 ${original_asset}）"
+          {
+            echo "tag=$release_tag"
+            echo "release_url=$release_url"
+            echo "tmall_version=$tmall_version"
+            echo "original_asset=$original_asset"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build LSPatch module
+        id: module
+        run: |
+          set -euo pipefail
+          chmod +x lspatch-module/gradlew
+          (cd lspatch-module && ./gradlew :app:assembleRelease --console=plain -q)
+          module_apk="$(find lspatch-module/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          [ -n "$module_apk" ] || { echo "::error::模块 APK 构建失败"; exit 1; }
+          echo "模块：$module_apk（$(stat -c%s "$module_apk") 字节）"
+          echo "path=$module_apk" >> "$GITHUB_OUTPUT"
+
+      - name: Patch 天猫校园 (LSPatch + tmxy 模块)
+        id: tmallypatch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TMALL_VERSION: ${{ steps.meta.outputs.tmall_version }}
+          TMALL_ORIGINAL_ASSET: ${{ steps.meta.outputs.original_asset }}
+          TMALL_ORIGINAL_URL: ${{ inputs.tmall_original_url }}
+          MODULE_APK: ${{ steps.module.outputs.path }}
+        run: |
+          set -euo pipefail
+
+          # 1) LSPatch jar：优先用库里那份，指纹必须对得上
+          if [ -f "$LSPATCH_JAR" ]; then
+            echo "$LSPATCH_SHA256  $LSPATCH_JAR" | sha256sum -c - \
+              || { echo "::error::$LSPATCH_JAR 指纹不符，jar 可能已损坏或被替换"; exit 1; }
+          else
+            curl -fL --retry 3 -o lspatch.jar "$LSPATCH_URL"
+            echo "$LSPATCH_SHA256  lspatch.jar" | sha256sum -c -
+            LSPATCH_JAR=lspatch.jar
+          fi
+
+          # 2) 原版 APK
+          if [ -n "${TMALL_ORIGINAL_URL:-}" ]; then
+            echo "从指定地址下载原包：$TMALL_ORIGINAL_URL"
+            curl -fL --retry 3 -o tmallcampus.apk "$TMALL_ORIGINAL_URL"
+          else
+            if ! gh release download "$TMALL_SOURCE_RELEASE" \
+              --pattern "$TMALL_ORIGINAL_ASSET" --output tmallcampus.apk --clobber; then
+              echo "::error::取不到原版天猫校园 APK：Release ${TMALL_SOURCE_RELEASE} 里没有 ${TMALL_ORIGINAL_ASSET}"
+              echo "::error::两种修法（二选一）：① 在该 Release 上传这个文件（推荐，之后每次复用）；② 重跑并在 tmall_original_url 填一个可直链下载的地址"
+              exit 1
+            fi
+          fi
+
+          # 3) 打补丁。别名固定 tmcampus-<原包版本>-lspatched.apk，供 README / 落地页直链
+          mkdir -p dist
+          java -Xmx4g -jar "$LSPATCH_JAR" tmallcampus.apk -m "$MODULE_APK" -l 2 --force -o dist/
+          PATCHED_RAW="$(find dist -maxdepth 1 -type f -name '*-lspatched.apk' | head -n 1)"
+          [ -n "$PATCHED_RAW" ] || { echo "::error::LSPatch 未产出补丁包"; exit 1; }
+          PATCHED_NAME="tmcampus-${TMALL_VERSION}-lspatched.apk"
+          PATCHED="dist/$PATCHED_NAME"
+          cp -f "$PATCHED_RAW" "$PATCHED"
+
+          # 4) 产物校验：签名伪装等级、内嵌原包/模块是否一致、包名版本是否被改、证书指纹
+          echo "::group::校验补丁包"
+          python3 .github/scripts/verify-lspatched-apk.py \
+            "$PATCHED" tmallcampus.apk "$MODULE_APK" \
+            --expect-package com.tmall.campus.and \
+            --expect-cert "$EXPECTED_LSPATCH_CERT_SHA256"
+          echo "::endgroup::"
+
+          {
+            echo "patched_apk=$PATCHED"
+            echo "patched_name=$PATCHED_NAME"
+            echo "patched_sha256=$(sha256sum "$PATCHED" | awk '{print $1}')"
+            echo "patched_size=$(stat -c%s "$PATCHED")"
+          } >> "$GITHUB_OUTPUT"
+          echo "补丁包就绪：$PATCHED（$(stat -c%s "$PATCHED") 字节）"
+
+      - name: Replace patched asset in latest release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PATCHED: ${{ steps.tmallypatch.outputs.patched_apk }}
+          PATCHED_NAME: ${{ steps.tmallypatch.outputs.patched_name }}
+        run: |
+          set -euo pipefail
+
+          # 构建期间如果有人发了新 Release，这里再确认一次目标仍是最新正式 Release。
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')"
+          if [ "$latest" != "$TAG" ]; then
+            echo "::error::最新正式 Release 已从 $TAG 变为 $latest，为避免写错目标已中止，请重跑本流程"
+            exit 1
+          fi
+
+          # 先上传（--clobber 覆盖同名资产）：同名替换不留下中间态；版本号变了则新增一份。
+          gh release upload "$TAG" "$PATCHED" --clobber
+
+          # 回读确认新资产真的在 Release 上，再做清理 —— 避免上传失败还先把旧包删了。
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if ! grep -Fxq "$PATCHED_NAME" <<< "$assets"; then
+            echo "::error::Release $TAG 上找不到刚上传的补丁包资产 $PATCHED_NAME"
+            exit 1
+          fi
+
+          # 同一个 Release 只保留当前版本的补丁包：删掉旧版本的 tmcampus-*-lspatched.apk，
+          # 防止用户从旧链接下到过期包。原包资产（*-original.apk）不碰。
+          while IFS= read -r stale; do
+            [ -z "$stale" ] && continue
+            [ "$stale" = "$PATCHED_NAME" ] && continue
+            case "$stale" in
+              tmcampus-*-lspatched.apk) ;;
+              *) continue ;;
+            esac
+            echo "删除旧版补丁资产：$stale"
+            gh release delete-asset "$TAG" "$stale" --yes
+          done < <(printf '%s\n' "$assets")
+
+          # 最终回读：确认 Release 上的补丁资产只剩当前版本这一个
+          final_assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          echo "Release $TAG 当前资产："
+          echo "$final_assets"
+          if ! grep -Fxq "$PATCHED_NAME" <<< "$final_assets"; then
+            echo "::error::回读校验失败：Release $TAG 上缺少 $PATCHED_NAME"
+            exit 1
+          fi
+          patched_count="$(printf '%s\n' "$final_assets" | grep -Ec '^tmcampus-[0-9]+\.[0-9]+\.[0-9]+-lspatched\.apk$' || true)"
+          if [ "$patched_count" != "1" ]; then
+            echo "::error::Release $TAG 上应只有 1 个补丁包资产，实际为 $patched_count 个"
+            exit 1
+          fi
+          echo "补丁资产替换完成：$PATCHED_NAME"
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_URL: ${{ steps.meta.outputs.release_url }}
+          TMALL_VERSION: ${{ steps.meta.outputs.tmall_version }}
+          PATCHED_NAME: ${{ steps.tmallypatch.outputs.patched_name }}
+          PATCHED_SHA256: ${{ steps.tmallypatch.outputs.patched_sha256 }}
+          PATCHED_SIZE: ${{ steps.tmallypatch.outputs.patched_size }}
+        run: |
+          {
+            echo "## 天猫校园补丁版"
+            echo
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 目标 Release | ${TAG:-（未解析）} |"
+            echo "| Release 链接 | ${RELEASE_URL:-?} |"
+            echo "| 天猫校园版本 | ${TMALL_VERSION:-?} |"
+            echo "| 补丁包资产 | ${PATCHED_NAME:-（未产出）} |"
+            echo "| 补丁包 SHA-256 | \`${PATCHED_SHA256:-?}\` |"
+            echo "| 补丁包大小 | ${PATCHED_SIZE:-?} 字节 |"
+            echo "| dry-run | ${{ inputs.dry_run }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

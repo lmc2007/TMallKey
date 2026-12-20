@@ -148,6 +148,20 @@ java -Xmx4g -jar tools/lspatch-v1.2-492.jar TmallCampus_5.8.0_Original.apk \
 4. `python3 .github/scripts/verify-lspatched-apk.py` 把关（见下）；
 5. 以 `tmcampus-<ver>-lspatched.apk` 挂到本次 Release，并在回读校验里确认资产真的存在。
 
+### 单独重建补丁包（patch-tmall.yml）
+
+只想重打补丁版、不发新版 TMKey 时，手动运行 `Patch Tmall Campus` 流程：
+它复用同一套模块构建 / LSPatch 打包 / 校验逻辑，完成后把补丁包**替换到
+GitHub 最新的正式 Release**（`/releases/latest`，不含 `tmall-source` 这类 prerelease）：
+
+- 同名资产用 `--clobber` 覆盖，`releases/latest/download/tmcampus-*.apk` 立即生效；
+- 版本号变了则上传新名字，并删掉同一 Release 上旧版本的 `tmcampus-*-lspatched.apk`；
+- 不建 tag、不改 `update/stable.json`、不触发落地页部署；
+- 可选输入：`tmall_version`（留空用 workflow 默认的 `5.8.6`）、
+  `tmall_original_url`（原包直链）、`dry_run`（只构建校验，不碰 Release）。
+
+若天猫校园换了版本，README / 落地页里写死的下载链接仍需按下面一节同步修改。
+
 ### 校验脚本拦什么
 
 `.github/scripts/verify-lspatched-apk.py` 检查的不是「文件在不在」，而是四类会真的坑到用户的问题：
@@ -168,14 +182,15 @@ java -Xmx4g -jar tools/lspatch-v1.2-492.jar TmallCampus_5.8.0_Original.apk \
 三处一起改，别漏：
 
 1. `.github/workflows/release.yml` 里 patch 步骤的 `TMALL_VERSION` / `TMALL_ORIGINAL_ASSET`
+   和 `.github/workflows/patch-tmall.yml` 的 `DEFAULT_TMALL_VERSION`
    （现在是 `5.8.6` / `tmcampus-5.8.6-original.apk`）；
 2. 把新的原版 APK 传到 `tmall-source` 这个 Release 的资产里
    （**不要入库**：仓库不收录天猫校园 APK；临时也可以用 `workflow_dispatch` 的
    `tmall_original_url` 直接给个直链，验证完再把资产补上）；
 3. README 的下载链接（3 处）、`docs/index.html`（chip 文案 + 4 处链接）。
 
-改完先跑一次 `dry_run=true` 的 `Release APK`：它会完整走一遍构建 + 校验，
-但不建 tag、不发版，是验证这条链路最省事的方式。
+改完先跑一次 `dry_run=true` 的 `Patch Tmall Campus`：只构建 + 校验补丁包，
+不碰 Release，是验证这条链路最省事的方式；要连主包一起验再跑 `Release APK` 的 dry-run。
 
 > 120 MB / 9 个 dex 的包会被 LSPatch 走 **nested apk**：原 APK 原封不动塞进
 > `assets/lspatch/origin.apk`（stored），外面只剩一个 loader.dex。这是正常路径，
