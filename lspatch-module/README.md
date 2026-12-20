@@ -115,12 +115,14 @@ JAVA_HOME=D:/SRC/tmallkey/tools/jdk21/jdk-21.0.13.1+2 \
 
 ## 5.8 补丁包怎么出（一键）
 
+在仓库根目录用 Bash 执行。准备好原版 APK 和 JDK 21，脚本优先使用本地 `tools/jdk21/<版本>/bin/java`，否则使用 PATH 中的 `java`。
+
 ```bash
 tools/build-lspatched-apk.sh TmallCampus_5.8.0_Original.apk
 # → out/tmcampus-5.8.0-lspatched.apk
 ```
 
-脚本会检查 `lspatch.jar` 的 sha256、自动用仓库里的 `tools/jdk21`、按 `-l 2 --force` 打包，
+脚本先校验 `tools/lspatch-v1.2-492.jar` 的 SHA-256，指纹不符时立即退出。校验通过后按 `-l 2 --force` 打包，
 再把 LSPatch 的 `xxx-492-lspatched.apk` 改回规范名。等价的手工命令：
 
 ```bash
@@ -227,11 +229,13 @@ app/build/outputs/apk/release/app-release.apk     # 模块包
 
 ## 打包命令
 
+以下命令在 `lspatch-module/` 目录中执行。
+
 ```bash
 # 官方资产：https://github.com/JingMatrix/LSPatch/releases/download/canary-492/lspatch-v1.2-492-release.jar
 # 仓库内文件名：tools/lspatch-v1.2-492.jar
 # sha256 = 576e6ef5a9023b0ab585ef1427a10fd12c15dbb89e1483a6234e821d9163cb41
-java -jar lspatch-v1.2-492.jar 天猫校园_5.0.0.apk   -m app/build/outputs/apk/release/app-release.apk   -l 2 --force -o dist/
+java -jar ../tools/lspatch-v1.2-492.jar 天猫校园_5.0.0.apk   -m app/build/outputs/apk/release/app-release.apk   -l 2 --force -o dist/
 # 注意 -o 会被当作目录，产物是 dist/<原名>-492-lspatched.apk
 ```
 
