@@ -382,30 +382,6 @@ footer{border-top:1px solid var(--border); padding:36px 0 46px; font-size:13px; 
           数据与凭证都会保留。<b>不要</b>用不同签名的包覆盖，那会装不上。
         </div>
       </div>
-
-      <div class="dl-box" style="margin-top:18px">
-        <div class="dl-top">
-          <span class="dl-name">天猫校园 · LSPatch 补丁版 <span class="chip">5.8.6</span></span>
-          <span class="chip">内嵌凭证同步模块</span>
-        </div>
-
-        <div class="dl-actions">
-          <a class="btn btn-primary dl-btn-big" id="dl-patch" href="https://github.com/lmc2007/TMallKey/releases/latest/download/tmcampus-5.8.6-lspatched.apk" rel="noopener">下载补丁版天猫校园</a>
-          <a class="btn btn-ghost" href="#tutorial">用法见下方教程「补丁版天猫校园」</a>
-        </div>
-
-        <div class="mirrors">
-          <p>国内直连 GitHub 较慢时，可换下面的加速镜像下载（同一个文件）：</p>
-          <div class="mirror-list" id="dl-patch-mirrors">
-            <a class="mirror" href="https://github.com/lmc2007/TMallKey/releases/latest/download/tmcampus-5.8.6-lspatched.apk" rel="noopener">GitHub 直连</a>
-            <a class="mirror" href="https://gh-proxy.com/https://github.com/lmc2007/TMallKey/releases/latest/download/tmcampus-5.8.6-lspatched.apk" rel="noopener">gh-proxy 镜像</a>
-          </div>
-        </div>
-
-        <div class="hint">
-          <b>与官方版同包名，只能装一个</b>（切换需卸载重装并重新登录）。
-        </div>
-      </div>
     </section>
 
     <section id="tutorial">
@@ -422,7 +398,7 @@ footer{border-top:1px solid var(--border); padding:36px 0 46px; font-size:13px; 
               <tr><th>手机</th><td>Android 8.0（API 26）以上，具备蓝牙</td></tr>
               <tr><th>天猫校园</th><td>已登录、已绑定该门锁，<b>能正常开锁</b></td></tr>
               <tr><th>TmallKey</th><td>从本页上方下载 APK 安装，或去 <a href="https://github.com/lmc2007/TMallKey/releases" rel="noopener">Releases</a></td></tr>
-              <tr><th>补丁版天猫校园</th><td><b>免 root 必需</b>，见下文与本页<a href="#download">下载区</a>（与官方版同包名，只能装一个）</td></tr>
+              <tr><th>补丁版天猫校园</th><td><b>免 root 必需</b>，需按仓库 <code class="mono">lspatch-module/README.md</code> 在本地自行打包（本页不再分发安装包；与官方版同包名，只能装一个）</td></tr>
             </tbody>
           </table>
         </div>
@@ -444,18 +420,20 @@ footer{border-top:1px solid var(--border); padding:36px 0 46px; font-size:13px; 
           <input type="radio" name="grab" id="tab-root">
           <input type="radio" name="grab" id="tab-pc">
           <div class="tab-bar">
-            <label for="tab-lsp">补丁版天猫校园（免 root，推荐）</label>
+            <label for="tab-lsp">补丁版天猫校园（自行本地打包）</label>
             <label for="tab-root">root 一键抓取</label>
             <label for="tab-pc">电脑 adb 抓取</label>
           </div>
 
           <div class="tab-panel panel-lsp">
-            <p>装一个「补丁版天猫校园」（本页<a href="#download">下载区</a>就有），登录后<b>点一次开锁</b>，
+            <p>装一个「补丁版天猫校园」（需自行在本地打包，见下方第 ① 步），登录后<b>点一次开锁</b>，
             钥匙和饮水登录态都会自动同步进 TmallKey。不需要 root、不需要电脑、不需要导出任何文件。</p>
 
-            <h4>① 安装补丁版天猫校园</h4>
-            <p>到本页<a href="#download">「下载安装」</a>区下载「天猫校园 · LSPatch 补丁版」并安装
-            （国内直连慢就用下载区的镜像）。它与官方版<b>同包名、只能装一个</b>：如果手机里已装官方版，
+            <h4>① 在本地自行打包补丁版</h4>
+            <p>本项目<b>不再分发</b>补丁版安装包。请自备官方天猫校园 APK，按仓库
+            <a href="https://github.com/lmc2007/TMallKey/blob/main/lspatch-module/README.md" rel="noopener">lspatch-module/README.md</a>
+            的说明，用 <code class="mono">tools/build-lspatched-apk.sh</code> 在自己的电脑上打包后安装。
+            它与官方版<b>同包名、只能装一个</b>：如果手机里已装官方版，
             需要先卸载（登录态会重置，补丁版里重新登录一次即可，和平时登录一样）。</p>
 
             <h4>② 登录，并进「门锁」页</h4>
@@ -716,7 +694,6 @@ adb shell su -c "cat /data/data/com.tmall.campus.and/files/tmxydump_probe.log"  
 <script>
 (function(){
   var REPO = 'https://github.com/lmc2007/TMallKey';
-  var PATCH_URL = REPO + '/releases/latest/download/tmcampus-5.8.6-lspatched.apk';
   var RAW = 'https://raw.githubusercontent.com/lmc2007/TMallKey/main/update/stable.json';
   var MIRROR_HOSTS = [
     'github.cnxiaobai.com',
@@ -780,34 +757,9 @@ adb shell su -c "cat /data/data/com.tmall.campus.and/files/tmxydump_probe.log"  
 
   function setText(id, txt){ var el = $(id); if (el) el.textContent = txt; }
 
-  /** 补丁版天猫校园的镜像列表（GitHub 直连 + 通用代理前缀）。 */
-  function fillPatchMirrors(){
-    var list = $('dl-patch-mirrors');
-    if (!list) return;
-    var frag = document.createDocumentFragment();
-    var hosts = document.createElement('a');
-    hosts.className = 'mirror';
-    hosts.href = PATCH_URL;
-    hosts.rel = 'noopener';
-    hosts.textContent = 'GitHub 直连';
-    frag.appendChild(hosts);
-    for (var i=0;i<DL_PROXIES.length;i++){
-      var p = DL_PROXIES[i];
-      var a = document.createElement('a');
-      a.className = 'mirror';
-      a.href = p.prefix + PATCH_URL;
-      a.rel = 'noopener';
-      a.textContent = p.name;
-      frag.appendChild(a);
-    }
-    list.innerHTML = '';
-    list.appendChild(frag);
-  }
-
   function fallback(){
     setText('hero-ver', '—');
     $('dl-main').href = REPO + '/releases/latest';
-    fillPatchMirrors();
     $('mirror-list').innerHTML = '<a class="mirror" href="' + REPO + '/releases/latest" rel="noopener">GitHub 直连</a>';
   }
 
@@ -833,10 +785,6 @@ adb shell su -c "cat /data/data/com.tmall.campus.and/files/tmxydump_probe.log"  
     main.href = apkUrl;
     main.textContent = '下载 APK ' + ver + (asset ? '（' + fmtSize(asset.size) + '）' : '');
     $('dl-release').href = releaseUrl;
-
-    var patch = $('dl-patch');
-    if (patch) patch.href = PATCH_URL;
-    fillPatchMirrors();
 
     var shaBtn = $('copy-sha');
     if (shaBtn && asset && asset.sha256){

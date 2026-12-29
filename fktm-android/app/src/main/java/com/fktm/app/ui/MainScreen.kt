@@ -516,7 +516,7 @@ private fun KeyHintCard(onOpenAbout: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
             )
             TextButton(onClick = onOpenAbout) {
-                Text("补丁版教程与下载 →", fontSize = 12.sp)
+                Text("补丁版教程 →", fontSize = 12.sp)
             }
         }
     }

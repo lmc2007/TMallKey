@@ -57,28 +57,6 @@ object UpdateSources {
      *
      * 与「检查更新」用的镜像列表是两回事 —— 这里的节点只做下载加速。
      */
-    /**
-     * 补丁版天猫校园的资产名。
-     *
-     * 文件名包含天猫校园原包版本，需与 `.github/workflows/release.yml` 的
-     * 「Patch 天猫校园」步骤中的 `TMALL_VERSION` 同步。
-     */
-    const val LSPATCH_ASSET = "tmcampus-5.8.6-lspatched.apk"
-
-    /** Releases 最新页（App 本体与补丁版都在这里）。 */
-    const val RELEASES_LATEST_URL = "https://github.com/lmc2007/TMallKey/releases/latest"
-
-    /**
-     * 补丁版直连地址。
-     *
-     * `releases/latest/download/<asset>` 由 GitHub 解析到最新 release，
-     * TMallKey 发版时无需更改此地址，天猫校园原包升级时需同步资产名。
-     */
-    val LSPATCH_DIRECT_URL: String get() = "$RELEASES_LATEST_URL/download/$LSPATCH_ASSET"
-
-    /** 补丁版镜像地址：复用下载加速前缀。 */
-    fun lspatchMirrorUrl(proxy: String): String = proxy + LSPATCH_DIRECT_URL
-
     val DOWNLOAD_PROXIES = listOf(
         "https://gh-proxy.com/",
         "https://ghproxy.net/",

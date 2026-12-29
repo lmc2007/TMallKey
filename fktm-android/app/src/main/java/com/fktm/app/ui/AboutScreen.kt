@@ -174,15 +174,16 @@ private fun AboutCard(version: String) {
 }
 
 /**
- * 补丁版天猫校园的教程 + 下载。
+ * 补丁版天猫校园的教程（本地打包）。
  *
  * 为什么单独一张卡：免 root 用户拿凭证**全靠它** —— 没有补丁版模块，
  * 钥匙只能 root 抓或手工填。放在「关于」里而不是弹窗，是方便用户转发给别人。
+ *
+ * 本项目不再分发补丁版安装包，卡片里只保留教程与本地打包说明的入口。
  */
 @Composable
 private fun PatchGuideCard() {
     val context = LocalContext.current
-    val mirror = UpdateSources.DOWNLOAD_PROXIES.firstOrNull()
 
     Card(
         colors = CardDefaults.cardColors(
@@ -208,7 +209,7 @@ private fun PatchGuideCard() {
 
             Spacer(Modifier.height(10.dp))
             listOf(
-                "下载并安装补丁版（已装官方版的先卸载，会重新登录一次）",
+                "按仓库 lspatch-module/README.md 在本地自行打包补丁版并安装（已装官方版的先卸载，会重新登录一次）",
                 "用同一个淘宝账号登录，进「门锁」页",
                 "在门口点一次「开锁」，等门真的打开",
                 "回到本 App —— 钥匙会自动出现在门锁列表",
@@ -222,26 +223,19 @@ private fun PatchGuideCard() {
             }
 
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        val url = mirror?.let { UpdateSources.lspatchMirrorUrl(it) }
-                            ?: UpdateSources.LSPATCH_DIRECT_URL
-                        openUrl(context, url)
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("镜像下载", fontSize = 13.sp) }
-                OutlinedButton(
-                    onClick = { openUrl(context, UpdateSources.LSPATCH_DIRECT_URL) },
-                    modifier = Modifier.weight(1f),
-                ) { Text("GitHub 直连", fontSize = 13.sp) }
-            }
-            Spacer(Modifier.height(2.dp))
+            Text(
+                "本项目不再分发补丁版安装包。",
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+            )
             TextButton(
-                onClick = { openUrl(context, UpdateSources.RELEASES_LATEST_URL) },
+                onClick = {
+                    openUrl(context, UpdateSources.REPO_URL + "/blob/main/lspatch-module/README.md")
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("打不开？去 Releases 页面手动下载", fontSize = 11.sp)
+                Text("查看本地打包说明", fontSize = 11.sp)
             }
         }
     }

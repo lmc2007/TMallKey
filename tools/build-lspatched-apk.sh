@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # 用法：tools/build-lspatched-apk.sh <原版.apk> [模块.apk] [输出目录]
-# JAR 版本和 SHA-256 与 .github/workflows/release.yml 保持一致。
+# 模块 APK 不再入库：不传第二个参数时，使用 lspatch-module 本地构建产物
+# （先在 lspatch-module 目录执行 ./gradlew :app:assembleRelease）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_APK="${1:-}"
-MODULE_APK="${2:-$ROOT/lspatch-module/dist/tmxy-cookie-dump-1.1.apk}"
+MODULE_APK="${2:-}"
 OUT_DIR="${3:-$ROOT/out}"
 LSPATCH_JAR="$ROOT/tools/lspatch-v1.2-492.jar"
+
+if [[ -z "$MODULE_APK" ]]; then
+  MODULE_APK="$(find "$ROOT/lspatch-module/app/build/outputs/apk/release" -maxdepth 1 -name '*.apk' 2>/dev/null | head -n 1 || true)"
+  if [[ -z "$MODULE_APK" ]]; then
+    echo "未找到模块 APK：请先在 lspatch-module 目录执行 ./gradlew :app:assembleRelease，或把模块 APK 路径作为第二个参数传入" >&2
+    exit 2
+  fi
+fi
 
 if [[ -z "$SRC_APK" ]]; then
   echo "用法: $0 <原版天猫校园.apk> [模块apk] [输出目录]" >&2
